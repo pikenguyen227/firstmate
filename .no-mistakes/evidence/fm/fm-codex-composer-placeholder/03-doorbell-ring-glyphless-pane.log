@@ -1,0 +1,32 @@
+# real fm_task_inbox_ring (fm-send's doorbell) against the SYNTHETIC glyph-less replay pane fm-lab-codex-glyphless-50858-27818:w2:p1 in the Herdr lab
+# rc: 0 rang, 1 skipped because composer provenly holds pending text (fm-send prints 'doorbell skipped (composer visibly holds pending text)'), 2 send failed, 3 endpoint dead
+## pane before (idle, empty glyph-less composer)
+• ok
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+## BASE 657f0af6
+fm_task_inbox_ring rc=1
+• ok
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+## HEAD 6c3d9f4f
+fm_task_inbox_ring rc=0
+• ok
+  Worked for 3s • 10:32
+› : Firstmate instruction waiting: list '/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKen
+X4/inbox'/*.msg and, in numeric order, read and act on each, then mv each handled file to '/private/var/folders/kb/v4dnb
+5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/inbox'/handled/.
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD after ring: state=empty content=[]
+## HEAD, composer holding a real half-typed draft: the ring must still be skipped
+fm_task_inbox_ring rc=1
+5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/inbox'/handled/.
+  half typed human draft
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts

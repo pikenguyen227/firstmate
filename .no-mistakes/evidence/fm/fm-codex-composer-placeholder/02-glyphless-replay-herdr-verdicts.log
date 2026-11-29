@@ -1,0 +1,56 @@
+# SYNTHETIC replay (glyphless-codex-replay.py, not codex) of the reported glyph-less composer, drawn in real Herdr lab fm-lab-codex-glyphless-50858-27818 pane w2:p1
+# and read back through the real adapter: fm_backend_composer_state herdr / fm_backend_herdr_composer_content
+## 1. glyph-less EMPTY composer (dim placeholder, filled block, bright transcript '›' row above)
+› Reply with just the word ok and nothing else.
+• Hook failed
+  └ hook exited with code 127
+• ok
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD (6c3d9f4f): state=empty content=[]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 2. glyph-less EMPTY composer + 'esc again to edit previous message' hint
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  esc again to edit previous message
+HEAD (6c3d9f4f): state=empty content=[]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 3. glyph-less composer holding a typed draft
+  Worked for 3s • 10:32
+  hello draft
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD (6c3d9f4f): state=pending content=[hello draft]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 4. the placeholder words typed for real (normal intensity) into the glyph-less composer
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD (6c3d9f4f): state=pending content=[Ask Codex to do anything]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 5. ADVERSARIAL: dim transcript row reading exactly the placeholder, above a glyph-less composer holding a draft
+• ok
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  hello draft
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD (6c3d9f4f): state=pending content=[hello draft]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 6. back to empty (dim transcript placeholder row still above the empty glyph-less composer)
+• ok
+  Worked for 3s • 10:32
+  Ask Codex to do anything
+  Ask Codex to do anything
+  GPT-6.1-Sol medium · /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-glyphless-live.NKenX4/codexcwd · Re…
+  ← for agents · ? for shortcuts
+HEAD (6c3d9f4f): state=empty content=[]
+BASE (657f0af6): state=pending content=[Reply with just the word ok and nothing else.]
+## 7. plain (unstyled) capture of the empty glyph-less screen through fm_composer_classify_screen styled=0 (cmux/orca profile)
+fm_composer_normalize_spaces_var:1: bad substitution
+HEAD plain-profile verdict: 
+HEAD plain-profile verdict: unknown

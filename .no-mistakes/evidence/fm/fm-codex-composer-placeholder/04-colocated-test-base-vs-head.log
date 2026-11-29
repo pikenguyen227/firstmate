@@ -1,0 +1,4 @@
+# tests/fm-composer-lib.test.sh (head 6c3d9f4f tests) run against base 657f0af6 bin/ -> exit 1:
+21:not ok - codex glyph-less empty composer on herdr: expected empty, got 'pending'
+# same file against head bin/ -> exit 0:
+ok - matrix: codex's glyph-less placeholder composer is empty only when styling proves it; typed text still refuses
