@@ -951,6 +951,8 @@ test_matrix_codex_glyphless_placeholder_composer() {
   local transcript worked status shortcuts eschint top bottom
   local glyphless glyphful typed_glyph typed_glyphless typed_words
   local screen screen_hint screen_old screen_typed screen_typed_nog screen_words screen_noplace plain
+  local dim_words wrapped screen_dim_typed screen_dim_prompt screen_nofill screen_stale
+  local screen_typed_only screen_wrapped out
   transcript="${ESC}[0;1;2;48;2;55;55;55m› ${tbg}Reply with just the word ok and nothing else.${ESC}[0m"$'\n'"${tbg}${ESC}[0m"$'\n'"${ESC}[0;2m• ${ESC}[0mok${ESC}[0m"
   worked="${ESC}[0;2m  Worked for 9s • 08:42${ESC}[0m"
   top="${cbg}${ESC}[0m"
@@ -971,6 +973,17 @@ test_matrix_codex_glyphless_placeholder_composer() {
   screen_typed_nog="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$typed_glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
   screen_words="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$typed_words"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
   screen_noplace="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$bottom"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  # A dim transcript row reading exactly the placeholder (codex draws
+  # commentary dim, and a wrapped paragraph can leave those words alone on a
+  # row). It carries no composer fill, so it is never the composer.
+  dim_words="${ESC}[0;2m  Ask Codex to do anything${ESC}[0m"
+  wrapped="${cbg}  hello draft that${ESC}[0m"$'\n'"${cbg}  wraps here${ESC}[0m"
+  screen_dim_typed="$transcript"$'\n'"$dim_words"$'\n\n'"$top"$'\n'"$typed_glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_dim_prompt="$transcript"$'\n'"$dim_words"$'\n\n'"  Allow this command to run?"$'\n'"  1. Yes   2. No"
+  screen_nofill="$transcript"$'\n'"$worked"$'\n\n\n'"$dim_words"$'\n\n'"$status"$'\n'"$shortcuts"
+  screen_stale="$transcript"$'\n'"$top"$'\n'"$glyphless"$'\n'"$bottom"$'\n\n'"${ESC}[0m• still working on it${ESC}[0m"$'\n\n'"$status"$'\n'"$shortcuts"
+  screen_typed_only="$worked"$'\n\n'"$top"$'\n'"$typed_glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_wrapped="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$wrapped"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
 
   # NON-VACUOUSNESS: the composer row really carries no agent glyph, and the
   # transcript's bright `›` row above it really is the fallback that reads
@@ -993,12 +1006,48 @@ test_matrix_codex_glyphless_placeholder_composer() {
   assert_screen "codex glyph-less empty composer plus esc hint on zellij" empty "$CAPS_STYLED_NOID" "$screen_hint"
   assert_screen "codex glyph-less empty composer plus esc hint on tmux" empty "$CAPS_TMUX" "$screen_hint" 6
 
-  # New composer with typed text: pending with the glyph, and never empty
-  # without it (the glyph-less typed row is no container proof of its own).
+  # New composer with typed text: pending with the glyph, and pending without
+  # it - the background-filled block is the container proof, so the verdict
+  # holds with no transcript `›` row to fall back on, and on wrapped input.
   assert_screen "codex typed composer on herdr" pending "$CAPS_STYLED" "$screen_typed"
   assert_screen "codex typed composer on tmux" pending "$CAPS_TMUX" "$screen_typed" 6
   assert_screen "codex glyph-less typed composer on herdr" pending "$CAPS_STYLED" "$screen_typed_nog"
-  assert_screen "codex glyph-less typed composer on tmux" unknown "$CAPS_TMUX" "$screen_typed_nog" 6
+  assert_screen "codex glyph-less typed composer on zellij" pending "$CAPS_STYLED_NOID" "$screen_typed_nog"
+  assert_screen "codex glyph-less typed composer on tmux" pending "$CAPS_TMUX" "$screen_typed_nog" 6
+  assert_screen "codex glyph-less typed composer, no transcript, on herdr" pending "$CAPS_STYLED" "$screen_typed_only"
+  assert_screen "codex glyph-less typed composer, no transcript, on tmux" pending "$CAPS_TMUX" "$screen_typed_only" 3
+  assert_screen "codex glyph-less wrapped typed composer on herdr" pending "$CAPS_STYLED" "$screen_wrapped"
+  assert_screen "codex glyph-less wrapped typed composer on tmux" pending "$CAPS_TMUX" "$screen_wrapped" 7
+
+  # The placeholder words prove nothing without the composer's own block. A
+  # dim transcript row reading exactly them, above a glyph-less composer that
+  # holds a draft, must read the draft; with no composer drawn at all, with no
+  # fill in the composer position, or as a filled block that later output has
+  # pushed away from the footer, it is not a composer and the transcript
+  # fallback still refuses. None of these may ever read empty.
+  assert_screen "dim placeholder words above a glyph-less draft on herdr" pending "$CAPS_STYLED" "$screen_dim_typed"
+  assert_screen "dim placeholder words above a glyph-less draft on zellij" pending "$CAPS_STYLED_NOID" "$screen_dim_typed"
+  assert_screen "dim placeholder words above a glyph-less draft on tmux" pending "$CAPS_TMUX" "$screen_dim_typed" 6
+  assert_screen "dim placeholder words with no composer drawn on herdr" pending "$CAPS_STYLED" "$screen_dim_prompt"
+  assert_screen "dim placeholder words with no composer drawn on zellij" pending "$CAPS_STYLED_NOID" "$screen_dim_prompt"
+  assert_screen "dim placeholder words with no fill on herdr" pending "$CAPS_STYLED" "$screen_nofill"
+  assert_screen "dim placeholder words with no fill on tmux" unknown "$CAPS_TMUX" "$screen_nofill" 6
+  assert_screen "filled placeholder block not directly above the footer on herdr" pending "$CAPS_STYLED" "$screen_stale"
+
+  # The typing proof and the stranded-doorbell handoff read the composer's own
+  # text, so extraction must return the glyph-less draft, never the transcript
+  # message above it, and nothing for the placeholder.
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen") \
+    || fail "the glyph-less empty composer should be selected for extraction"
+  [ -z "$out" ] || fail "the glyph-less placeholder is not composer content, got '$out'"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen_typed_nog")
+  [ "$out" = 'hello draft' ] || fail "expected the glyph-less draft, got '$out'"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen_dim_typed")
+  [ "$out" = 'hello draft' ] || fail "expected the glyph-less draft under a dim placeholder row, got '$out'"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen_typed_only")
+  [ "$out" = 'hello draft' ] || fail "expected the glyph-less draft with no transcript row, got '$out'"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen_wrapped")
+  [ "$out" = 'hello draft that wraps here' ] || fail "expected the whole wrapped glyph-less draft, got '$out'"
   # DIVERGENCE: the placeholder's own words typed at normal intensity are
   # real input, so the empty verdict above can only come from the styling.
   assert_screen "placeholder words typed bright on herdr" pending "$CAPS_STYLED" "$screen_words"

@@ -1165,6 +1165,70 @@ test_composer_state_reads_styled_dump() {
   pass "fm_backend_zellij_composer_state: classifies the real claude-in-zellij --ansi dump as empty"
 }
 
+# Codex's glyph-less composer, as `dump-screen --ansi` shows it: a
+# background-filled block (`48;2;45;45;45`) with no `›` glyph, under the
+# transcript's bright `›` message and above the footer. <body> is the styled
+# bytes of the input row.
+zellij_glyphless_codex_dump() {  # <file> <body>
+  local e=$'\033' fill
+  fill="${e}[0;48;2;45;45;45m"
+  printf '%s' \
+    "${e}[0;1;2;48;2;55;55;55m› ${e}[0;48;2;55;55;55mReply with just the word ok.${e}[0m"$'\n' \
+    "${e}[0;48;2;55;55;55m${e}[0m"$'\n' \
+    "${e}[0;2m• ${e}[0mok${e}[0m"$'\n\n' \
+    "${fill}${e}[0m"$'\n' \
+    "${fill}  $2${e}[0m"$'\n' \
+    "${fill}${e}[0m"$'\n' \
+    "${e}[0m  ${e}[0;38;2;139;139;139m? for shortcuts${e}[0m" > "$1"
+}
+
+test_glyphless_codex_draft_gates_the_send_path() {
+  # fm-send and fm-control type only on `empty`. A draft in codex's glyph-less
+  # composer must therefore read pending, and read back as the draft itself -
+  # not as the transcript message above it.
+  local dir fb out
+  dir="$TMP_ROOT/glyphless-draft"; mkdir -p "$dir/responses"
+  zellij_pane_response "$dir" 1 7 3
+  zellij_glyphless_codex_dump "$dir/responses/2.out" 'half-typed draft'
+  zellij_pane_response "$dir" 3 7 3
+  zellij_glyphless_codex_dump "$dir/responses/4.out" 'half-typed draft'
+  fb=$(make_zellij_fakebin "$dir")
+  out=$( PATH="$fb:$PATH" FM_ZELLIJ_LOG="$dir/log" FM_ZELLIJ_RESPONSES="$dir/responses" \
+    FM_ZELLIJ_SESSION_LIST="firstmate" \
+    bash -c '. "$0/bin/backends/zellij.sh"
+      fm_backend_zellij_composer_state firstmate:7; printf "|"
+      fm_backend_zellij_composer_content firstmate:7' "$ROOT" )
+  [ "$out" = 'pending|half-typed draft' ] \
+    || fail "a glyph-less codex draft should read pending and extract as itself, got '$out'"
+  assert_not_contains "$(cat "$dir/log")" $'\x1f''paste' \
+    "reading a glyph-less codex draft must not type into the pane"
+  pass "fm_backend_zellij_composer_state: a draft in codex's glyph-less composer reads pending and extracts as the draft"
+}
+
+test_send_text_submit_proves_typing_in_glyphless_codex_composer() {
+  # The empty glyph-less composer authorizes typing, so the typed text must be
+  # observable in that same composer; otherwise the paste proof fails and the
+  # text is stranded with no Enter.
+  local dir fb out e=$'\033'
+  dir="$TMP_ROOT/glyphless-submit"; mkdir -p "$dir/responses"
+  zellij_pane_response "$dir" 1 7 3
+  zellij_glyphless_codex_dump "$dir/responses/2.out" "${e}[0;2;48;2;45;45;45mAsk Codex to do anything"
+  zellij_pane_response "$dir" 3 7 3
+  zellij_pane_response "$dir" 5 7 3
+  zellij_glyphless_codex_dump "$dir/responses/6.out" 'hello captain'
+  zellij_pane_response "$dir" 7 7 3
+  zellij_pane_response "$dir" 9 7 3
+  zellij_glyphless_codex_dump "$dir/responses/10.out" "${e}[0;2;48;2;45;45;45mAsk Codex to do anything"
+  fb=$(make_zellij_fakebin "$dir")
+  out=$( PATH="$fb:$PATH" FM_ZELLIJ_LOG="$dir/log" FM_ZELLIJ_RESPONSES="$dir/responses" \
+    FM_ZELLIJ_SESSION_LIST="firstmate" \
+    bash -c '. "$0/bin/backends/zellij.sh"; fm_backend_zellij_send_text_submit firstmate:7 "hello captain" 3 0.01 0.01' "$ROOT" )
+  [ "$out" = empty ] || fail "text typed into codex's glyph-less composer should be observed and submitted, got '$out'"
+  assert_contains "$(cat "$dir/log")" $'\x1f''send-keys' \
+    "send_text_submit did not press Enter after typing into the glyph-less composer"
+  pass "fm_backend_zellij_send_text_submit: observes and submits text typed into codex's glyph-less composer"
+}
+
 test_composer_state_dead_pane_is_unknown() {
   # The unconditional-exit-0 CLI quirk (file header): a dead target dumps
   # nothing. Both the styled and the plain fallback come back empty, so the
@@ -1352,6 +1416,8 @@ test_send_text_submit_accepts_wrapped_bare_text
 test_send_text_submit_preserves_agent_glyph_within_wrapped_content
 test_send_text_submit_rejects_stale_composer_above_live_shell
 test_composer_state_reads_styled_dump
+test_glyphless_codex_draft_gates_the_send_path
+test_send_text_submit_proves_typing_in_glyphless_codex_composer
 test_composer_state_dead_pane_is_unknown
 test_send_text_submit_send_failed_when_session_absent
 test_send_text_submit_send_failed_when_pane_absent

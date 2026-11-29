@@ -815,7 +815,9 @@ Codex draws its composer as background-filled rows (`48;2;45;45;45`) holding a b
 The fleet reported the same composer drawn with no `›` on the placeholder row, while idle and empty; that glyph-less shape was not reproduced on this machine and is pinned from the reported description.
 Before the fix that row was no composer shape, so the cursorless bottom-most rule selected the transcript's `›` row and answered `pending`, which skipped every steering doorbell and refused every relaunch.
 Removing the `›` from the real 0.172.0 render reproduced that `pending`; after the fix the same screen, with or without the esc hint, reads `empty` under the Herdr and Zellij styled profiles and with a tmux cursor on the placeholder row, and `unknown` from a plain capture.
-`test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (never `empty`), the placeholder words typed at normal intensity (`pending`), and the unchanged `›` composer.
+The container proof for the glyph-less row is the composer's own block in the styled capture: background-filled input rows between two blank background-filled padding rows, directly above the footer run.
+A dim transcript row reading exactly the placeholder carries no such block and is never the composer, and a draft typed into the glyph-less block reads `pending` and is what the composer-content read returns.
+`test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (`pending`, and extracted as the draft), the placeholder words typed at normal intensity (`pending`), a dim placeholder row outside the composer block (never `empty`), and the unchanged `›` composer.
 
 ## Steering-inbox doorbell
 
@@ -1542,7 +1544,7 @@ Real captures verified these active distinctions:
 - Dim or faint suggestion text is ghost content, while normally styled text is pending input.
 - A bare shell prompt has no safe agent-composer container and is unknown.
 - Codex 0.154's idle braille starfield rows are composer furniture, with the dated Herdr evidence and refresh command in [Composer classification matrix](#composer-classification-matrix).
-- Codex's dim placeholder alone on a composer row with no `›` is an empty bare composer only when styling proves it ghost, with the dated evidence in [Composer classification matrix](#composer-classification-matrix).
+- Codex's dim placeholder alone on a row with no `›` is an empty bare composer only when the styled capture proves both the composer's background-filled block and the placeholder ghost, with the dated evidence in [Composer classification matrix](#composer-classification-matrix).
 
 `tests/fm-composer-ghost.test.sh`, `tests/fm-composer-lib.test.sh`, and the Herdr composer cases pin the exact captured ANSI bytes.
 The U+2063 operational and routed-request separators were exercised through a real Pi-on-Herdr path; the byte-exact active regression is:
