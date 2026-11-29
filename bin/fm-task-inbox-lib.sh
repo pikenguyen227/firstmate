@@ -326,12 +326,33 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
   return 0
 }
 
+# The composer's content read through the backend's styled capture. Fails when
+# the backend has none or the read fails, so the caller can fall back to the
+# plain capture.
+fm_task_inbox_styled_composer_content() {  # <backend> <target> [expected-label]
+  local cap
+  case "$1" in
+    tmux)
+      cap=$(fm_tmux_composer_capture "$2") || return 1
+      [ -n "$cap" ] || return 1
+      fm_composer_extract_selected_content "$(fm_tmux_composer_caps)" "$cap"
+      ;;
+    herdr) fm_backend_herdr_composer_content "$2" 2>/dev/null ;;
+    zellij) fm_backend_zellij_composer_content "$2" "${3:-}" 2>/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
 # Whether the composer's content, ignoring line wrapping, is exactly <line>.
+# The styled read comes first: a composer proven only by its styling (codex's
+# glyph-less block) is invisible to the plain capture.
 fm_task_inbox_composer_holds() {  # <backend> <target> <line> [expected-label]
   local cap held
   fm_backend_source "$1" || return 1
-  cap=$(fm_backend_capture "$1" "$2" "$FM_COMPOSER_CAPTURE_LINES" "${4:-}" 2>/dev/null) || return 1
-  held=$(fm_composer_extract_selected_content styled=0 "$cap") || return 1
+  if ! held=$(fm_task_inbox_styled_composer_content "$1" "$2" "${4:-}"); then
+    cap=$(fm_backend_capture "$1" "$2" "$FM_COMPOSER_CAPTURE_LINES" "${4:-}" 2>/dev/null) || return 1
+    held=$(fm_composer_extract_selected_content styled=0 "$cap") || return 1
+  fi
   [ -n "$held" ] && [ "$(printf '%s' "$held" | tr -d '[:space:]')" = "$(printf '%s' "$3" | tr -d '[:space:]')" ]
 }
 

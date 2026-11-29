@@ -808,6 +808,19 @@ tests/fm-composer-codex-idle-live-e2e.test.sh
 The verification machine runs its fleet on Herdr and has no tmux installed, so on 2026-09-15 that guard reported `skip: live: tmux absent` there, and the Herdr capture above is this entry's live evidence.
 The guard also notes whether the starfield and the placeholder were actually drawn during its read, because codex need not animate them under every model or mode; a refresh on a tmux host should record that note beside the verdict rather than assume the starfield was exercised.
 
+### 2026-11-29 codex-cli 0.172.0 glyph-less placeholder composer
+
+Verified on 2026-11-29 on macOS arm64 (Darwin 27.2.0) against codex-cli 0.172.0, launched idle in a 160x45 pseudo-terminal and rendered from its own output stream, after one completed turn.
+Codex draws its composer as background-filled rows (`48;2;45;45;45`) holding a bold `›` and the SGR-2 dim `Ask Codex to do anything` placeholder, keeps each submitted message in the transcript on a `›` row with bright text, and, after one Escape, replaces the footer's shortcut hint with `esc again to edit previous message`.
+The fleet reported the same composer drawn with no `›` on the placeholder row, while idle and empty; that glyph-less shape was not reproduced on this machine and is pinned from the reported description.
+Before the fix that row was no composer shape, so the cursorless bottom-most rule selected the transcript's `›` row and answered `pending`, which skipped every steering doorbell and refused every relaunch.
+Removing the `›` from the real 0.172.0 render reproduced that `pending`; after the fix the same screen, with or without the esc hint, reads `empty` under the Herdr and Zellij styled profiles and with a tmux cursor on the placeholder row, and `unknown` from a plain capture.
+The container proof for the glyph-less row is the composer's own block in the styled capture: background-filled input rows between two background-filled padding rows, directly above the footer run.
+A padding row is blank or holds only braille starfield cells, as the codex 0.154 capture above draws them.
+A dim transcript row reading exactly the placeholder carries no such block and is never the composer, and a draft typed into the glyph-less block reads `pending` and is what the composer-content read returns.
+`test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (`pending`, and extracted as the draft), the placeholder words typed at normal intensity (`pending`), a dim placeholder row outside the composer block (never `empty`), and the unchanged `›` composer.
+`test_ring_reads_codex_glyphless_composer` in `tests/fm-task-inbox.test.sh` pins the steering doorbell over that composer, whose content only the styled read can locate: an idle composer is rung, the ring's own stranded doorbell is submitted rather than retyped, and any other draft is left untouched.
+
 ## Steering-inbox doorbell
 
 The steering channel's one behavioral assumption - a real worker agent follows the constant self-describing doorbell line (list the inbox, read and act on its records in numeric order, then `mv` each into `handled/`) - was verified on 2026-08-23 against every installed verified harness, on tmux 3.6a, macOS arm64, on an isolated private socket, driving the REAL `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
@@ -1170,7 +1183,7 @@ The composer row lands outside a bounded 20-row tail of the pane, so the adapter
 The pre-Enter payload proof then judged the typed command unsent, pressed Ctrl+U, and reported `send-failed` without ever pressing Enter, so `bin/fm-control.sh exit` never exited the worker (and `bin/fm-secondmate-restart.sh` inherited the failure through its exit step).
 
 The fix captures the FULL VISIBLE VIEWPORT for every herdr adapter composer read (`pane read --source visible [--format ansi]`, `fm_backend_herdr_composer_state` and `fm_backend_herdr_composer_content`): the composer is by definition inside the viewport, and the viewport is the one bound that always contains it.
-The shared inbox pending-line confirmation read (`bin/fm-task-inbox-lib.sh`) stays a bounded tail on every backend, herdr included; its payloads are task lines, not slash commands, so the popup shape does not arise there.
+The shared inbox pending-line confirmation read (`bin/fm-task-inbox-lib.sh`) reads through `fm_backend_herdr_composer_content` first and keeps a bounded tail only as its fallback; its payloads are task lines, not slash commands, so the popup shape does not arise there.
 The popup rows sit below the composer's closing rule, which is a structural edge row, so the shared classifier still selects only the composer and the menu rows never read as typed text.
 Verified live in the lab: with the popup up the state read answers `pending` (previously `empty`) and the payload proof returns `/exit` (previously empty), the submit presses Enter, and the Claude process exits, leaving the shell prompt.
 Growing the window only adds rows above the composer, so the bottom-most-shape selection, the footer zone, and every previously passing verdict are unchanged.
@@ -1533,6 +1546,7 @@ Real captures verified these active distinctions:
 - Dim or faint suggestion text is ghost content, while normally styled text is pending input.
 - A bare shell prompt has no safe agent-composer container and is unknown.
 - Codex 0.154's idle braille starfield rows are composer furniture, with the dated Herdr evidence and refresh command in [Composer classification matrix](#composer-classification-matrix).
+- Codex's dim placeholder alone on a row with no `›` is an empty bare composer only when the styled capture proves both the composer's background-filled block and the placeholder ghost, with the dated evidence in [Composer classification matrix](#composer-classification-matrix).
 
 `tests/fm-composer-ghost.test.sh`, `tests/fm-composer-lib.test.sh`, and the Herdr composer cases pin the exact captured ANSI bytes.
 The U+2063 operational and routed-request separators were exercised through a real Pi-on-Herdr path; the byte-exact active regression is:

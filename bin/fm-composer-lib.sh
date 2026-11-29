@@ -57,6 +57,10 @@
 #   bare       - an agent prompt glyph row with no border at all (claude `❯`,
 #                codex `›`, muse `⟩`, cursor `→`). The agent glyph is itself the container
 #                proof; a bare SHELL glyph (`>` `$` `%` `#`) never is.
+#                Codex's background-filled composer block drawn with no
+#                glyph is the one glyph-less bare row; its container proof is
+#                the fill, read from a styled capture only
+#                (_fm_composer_glyphless_composer_row below).
 #                A bare composer's WRAP region (typed input continuing on the
 #                rows beneath the glyph row) is bounded by blank rows, by
 #                structural edges, and by the FURNITURE rows a harness draws
@@ -133,7 +137,11 @@
 # idle placeholder - which a
 # plain capture cannot tell apart from text a human typed. codex-cli 0.154.0
 # draws its `Ask Codex to do anything` placeholder as SGR-2 dim text after the
-# bare `›` glyph, which fm_composer_strip_ghost removes.
+# bare `›` glyph, which fm_composer_strip_ghost removes. A codex composer can
+# also show that placeholder with NO `›` glyph on its background-filled row;
+# that row is still a bare composer when its background-filled block proves the
+# container (_fm_composer_glyphless_composer_row), read empty only when styling
+# also proves the whole placeholder ghost (FM_COMPOSER_GLYPHLESS_PLACEHOLDER).
 # fm_composer_strip_ghost is the ONE ANSI-aware extractor of "real typed
 # content": it drops every de-emphasized run - dim/faint (SGR 2) AND a
 # dark/muted TRUECOLOR foreground - and keeps only normal-intensity,
@@ -468,6 +476,84 @@ FM_COMPOSER_SHELL_PROMPT_GLYPHS=$(printf '%s\n' '>' '$' '%' '#')
 # matching is case-insensitive.
 FM_COMPOSER_IDLE_RE_DEFAULT='^Ask anything(\.\.\.|…)|^Plan, search, build anything$|^Add a follow-up$|^Ask Devin to build features, fix bugs, or work on your code$'
 
+# Codex's empty composer can draw its dim `Ask Codex to do anything`
+# placeholder on its background-filled row WITHOUT the `›` glyph (reported live
+# on the fleet's newer codex TUI). With no glyph that row was no shape at all,
+# so the cursorless "bottom-most shape wins" rule fell back to the last `›`
+# user-message row in the transcript above and read its bright text as
+# `pending`, skipping every doorbell to an idle codex pane. The input row of
+# codex's background-filled composer block is therefore a bare composer
+# candidate in its own right (_fm_composer_glyphless_composer_row is the
+# container proof), whatever it holds: typed text reads `pending` and is what
+# fm_composer_extract_selected_content returns. _fm_composer_classify_bare_row
+# reads that row `empty` ONLY when its plain text is exactly this placeholder
+# (braille furniture aside) AND ghost stripping removes the whole of it: the
+# same words typed at normal intensity stay `pending`. The words alone prove
+# nothing - a dim transcript row reading exactly this is not a composer - and
+# an unstyled capture, which carries no fill, never selects the row at all.
+# The comparison is an exact, case-sensitive string match, so no prefix or
+# extension of the words is ever furniture.
+FM_COMPOSER_GLYPHLESS_PLACEHOLDER='Ask Codex to do anything'
+
+# _fm_composer_glyphless_composer_row: the zero-based input row of codex's
+# glyph-less composer in a STYLED <screen>, or -1. The proof is the composer's
+# own block, read upward from the bottom of the capture: trailing blank rows,
+# the footer run drawn directly beneath the composer (status line, shortcut or
+# `esc again to edit previous message` hint), a background-filled padding row,
+# the background-filled input rows, and a background-filled padding row above
+# them. A padding row is blank once codex's braille starfield cells
+# (fm_composer_strip_braille) are set aside, so a row holding only those cells
+# is padding and never an input row. The row printed is the first input row;
+# rows beneath it are its wrap region. Anything else - a row with no fill, a
+# filled row that is not the last block above the footer - is not this shape,
+# so a transcript row can never stand in for the composer.
+_fm_composer_glyphless_composer_row() {  # <styled-screen> -> row on stdout
+  printf '%s\n' "$1" | fm_composer_strip_braille | LC_ALL=C awk -v esc="$(printf '\033')" '
+    function sets_background(params,   a, k, p, code, on) {
+      on = 0
+      k = split(params, a, ";")
+      for (p = 1; p <= k; p++) {
+        code = a[p]
+        sub(/:.*/, "", code)
+        if (code == "38" || code == "48" || code == "58") {
+          if (code == "48") on = 1
+          if (index(a[p], ":") == 0) {
+            if (a[p + 1] == "5") p += 2
+            else if (a[p + 1] == "2") p += 4
+          }
+        } else if ((code + 0 >= 40 && code + 0 <= 47) || (code + 0 >= 100 && code + 0 <= 107)) {
+          on = 1
+        }
+      }
+      return on
+    }
+    BEGIN { csi = esc "\\[[0-9;:?]*[A-Za-z]" }
+    {
+      line = $0; text = ""; fill[NR] = 0
+      while (match(line, csi)) {
+        text = text substr(line, 1, RSTART - 1)
+        if (substr(line, RSTART + RLENGTH - 1, 1) == "m" \
+            && sets_background(substr(line, RSTART + 2, RLENGTH - 3))) fill[NR] = 1
+        line = substr(line, RSTART + RLENGTH)
+      }
+      text = text line
+      gsub(/[ \t\r]/, "", text)
+      blank[NR] = (text == "")
+    }
+    END {
+      i = NR
+      while (i >= 1 && blank[i] && !fill[i]) i--
+      while (i >= 1 && !blank[i]) i--
+      while (i >= 1 && blank[i] && fill[i]) i--
+      last = i
+      while (i >= 1 && !blank[i] && fill[i]) i--
+      if (i < 1 || i == last || !blank[i] || !fill[i] \
+          || !blank[last + 1] || !fill[last + 1]) { print -1; exit }
+      print i
+    }
+  '
+}
+
 # Opencode draws a mode/model footer line INSIDE its left-bar composer
 # ("Build · GPT-5.5 Fast OpenAI · high"). It is composer furniture, not typed
 # text, and only the run's LAST row is ever matched against it.
@@ -544,11 +630,12 @@ fm_composer_strip_braille() {
 }
 
 # The bounded row window for adapters that use tail-capture composer reads and
-# for the shared inbox confirmation read. One shared policy (previously three
-# per-backend variables that had drifted to 20/20/200) keeps stale scrollback
-# (startup banners, old transcript boxes) out of those candidate sets. tmux
-# and Herdr adapter composer reads use their visible viewports instead; Herdr
-# also uses this value as the minimum Ctrl+U clear budget after a refused proof.
+# for the shared inbox confirmation read's plain fallback. One shared policy
+# (previously three per-backend variables that had drifted to 20/20/200) keeps
+# stale scrollback (startup banners, old transcript boxes) out of those
+# candidate sets. tmux and Herdr adapter composer reads use their visible
+# viewports instead; Herdr also uses this value as the minimum Ctrl+U clear
+# budget after a refused proof.
 FM_COMPOSER_CAPTURE_LINES=${FM_COMPOSER_CAPTURE_LINES:-20}
 
 # Pi allows a multi-line composer between its horizontal separators. Bound the
@@ -754,8 +841,8 @@ _fm_composer_pi_separator_row() {  # <trimmed-row>
 
 # Row-scan results are returned through FM_COMPOSER_SCAN_* globals (bash 3.2
 # has no nameref); they are internal to this owner.
-_fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
-  local pane=$1 cy=${2:-}
+_fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [glyphless-composer-row]
+  local pane=$1 cy=${2:-} glyphless_row=${3:--1}
   local line indent left_stripped trimmed kind family side_family
   local top_inner top_spaces='' geometry_check=0 geometry_ambiguous=0
   local content_inner content_spaces bottom_inner bottom_spaces glyph
@@ -881,13 +968,16 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
       *) leftbar_start=-1 ;;
     esac
     # Bare agent-glyph rows: the glyph itself is the container proof. Bare
-    # shell glyphs are deliberately not candidates (dead-shell rule). Keep
+    # shell glyphs are deliberately not candidates (dead-shell rule). The one
+    # glyph-less candidate is the row the styled capture proved to be codex's
+    # background-filled composer (_fm_composer_glyphless_composer_row). Keep
     # lower shell prompts as staleness evidence for cursorless selection.
     # Pi's cost footer can open with `$0.000`; that is furniture, not a prompt.
     if [ "$top" -lt 0 ] && fm_composer_leading_shell_glyph_var glyph "$trimmed" \
        && ! _fm_composer_row_is_pi_status "$trimmed"; then
       FM_COMPOSER_SCAN_SHELL_ROW=$row
-    elif fm_composer_leading_agent_glyph_var glyph "$trimmed"; then
+    elif fm_composer_leading_agent_glyph_var glyph "$trimmed" \
+       || [ "$row" -eq "$glyphless_row" ]; then
       FM_COMPOSER_SCAN_BARE_ROW=$row
     fi
     # Cursor safety: a cursor sitting on a structural edge row is never an
@@ -1154,6 +1244,18 @@ _fm_composer_classify_bare_row() {  # <screen> <styled> <row>
   plain=$(_fm_composer_row_content "$raw" 0)
   _fm_composer_bare_row_strip_furniture_var content
   _fm_composer_bare_row_strip_furniture_var plain
+  # A glyph-less codex placeholder row is empty only when ghost stripping (plus
+  # braille furniture removal) leaves nothing; any surviving text falls through
+  # to the ordinary verdict, which reads it pending.
+  if [ "$styled" = 1 ] && _fm_composer_row_is_glyphless_placeholder "$plain"; then
+    local body
+    body=$(printf '%s\n' "$content" | fm_composer_strip_braille)
+    fm_composer_normalize_trim_var body
+    if [ -z "$body" ]; then
+      printf 'empty'
+      return 0
+    fi
+  fi
   state=$(fm_composer_classify_content 0 "$content" \
     "${FM_COMPOSER_IDLE_RE:-$FM_COMPOSER_IDLE_RE_DEFAULT}" insensitive "$plain" 0 "$styled")
   if [ "$styled" != 1 ] && [ "$state" = pending ]; then
@@ -1189,6 +1291,19 @@ _fm_composer_row_is_braille_furniture() {  # <row>
   rest=$(printf '%s\n' "$row" | fm_composer_strip_braille)
   fm_composer_normalize_trim_var rest
   [ -z "$rest" ]
+}
+
+# _fm_composer_row_is_glyphless_placeholder: 0 when the plain row, braille
+# furniture removed, is exactly codex's glyph-less empty-composer placeholder
+# (FM_COMPOSER_GLYPHLESS_PLACEHOLDER above). A plain-text test only: it
+# neither makes the row a composer candidate nor is an empty verdict on its own.
+# The substring pre-check keeps every other bare row free of a subprocess.
+_fm_composer_row_is_glyphless_placeholder() {  # <row>
+  local row=$1
+  case "$row" in *"$FM_COMPOSER_GLYPHLESS_PLACEHOLDER"*) ;; *) return 1 ;; esac
+  row=$(printf '%s\n' "$row" | fm_composer_strip_braille)
+  fm_composer_normalize_trim_var row
+  [ "$row" = "$FM_COMPOSER_GLYPHLESS_PLACEHOLDER" ]
 }
 
 # _fm_composer_bare_row_strip_furniture_var: on a bare agent-glyph row, reduce
@@ -1506,6 +1621,7 @@ _fm_composer_select_cursorless() {
 
 fm_composer_extract_selected_content() {  # <caps> <screen>
   local caps=$1 screen=$2 styled=0 kv plain row raw content glyph joined='' footer_re prompt_row=-1
+  local glyphless_row=-1
   local leading_blank=1 placeholder_position=0 prompt_is_shell=0
   footer_re=${FM_COMPOSER_LEFTBAR_FOOTER_RE:-$FM_COMPOSER_LEFTBAR_FOOTER_RE_DEFAULT}
   while IFS= read -r kv; do
@@ -1514,7 +1630,8 @@ fm_composer_extract_selected_content() {  # <caps> <screen>
 $caps
 EOF
   plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
-  _fm_composer_scan_screen "$plain" '' 1
+  [ "$styled" != 1 ] || glyphless_row=$(_fm_composer_glyphless_composer_row "$screen")
+  _fm_composer_scan_screen "$plain" '' "$glyphless_row"
   _fm_composer_select_cursorless "$plain" || return 1
   row=$FM_COMPOSER_SELECTED_FIRST
   while [ "$row" -le "$FM_COMPOSER_SELECTED_LAST" ]; do
@@ -1582,7 +1699,7 @@ EOF
 
 fm_composer_classify_screen() {  # <caps> <screen> [cursor_row] [identity]
   local caps=$1 screen=$2 cy=${3:-} identity=${4:-}
-  local styled=0 cursor=0 has_identity=0 kv plain
+  local styled=0 cursor=0 has_identity=0 kv plain glyphless_row=-1
   while IFS= read -r kv; do
     case "$kv" in
       styled=1) styled=1 ;;
@@ -1597,7 +1714,8 @@ EOF
     case "$cy" in *[!0-9]*) printf 'unknown'; return 0 ;; esac
   fi
   plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
-  _fm_composer_scan_screen "$plain" "$cy"
+  [ "$styled" != 1 ] || glyphless_row=$(_fm_composer_glyphless_composer_row "$screen")
+  _fm_composer_scan_screen "$plain" "$cy" "$glyphless_row"
   if [ -n "$cy" ]; then
     # Cursor mode (tmux): the shape CONTAINING the cursor is the composer.
     if [ "$FM_COMPOSER_SCAN_UNSAFE" = 1 ]; then

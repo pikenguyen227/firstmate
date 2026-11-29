@@ -385,6 +385,99 @@ test_ring_submits_its_own_stuck_doorbell() {
   pass "inbox: the ring submits its own stuck doorbell, skips other pending text, and retries a lost Enter once on both paths"
 }
 
+# A fake tmux whose pane is codex's glyph-less composer: a background-filled
+# block (`48;2;45;45;45`) with no `›` glyph, under the transcript's bright `›`
+# message and above the footer. Only the styled capture (`-e`) carries the
+# fill; the cursor sits on the last input row. FM_FAKE_COMPOSER, Enter, and
+# FM_SEND_LOG behave as in make_composer_stub.
+make_glyphless_codex_stub() {  # <dir>
+  mkdir -p "$1/fakebin"
+  cat > "$1/fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+set -u
+rows=1
+[ ! -s "$FM_FAKE_COMPOSER" ] || rows=$(fold -w 60 "$FM_FAKE_COMPOSER" | awk 'END { print NR }')
+case "${1:-}" in
+  send-keys)
+    shift
+    literal=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -t) shift 2 ;;
+        -l) literal=1; shift ;;
+        *) break ;;
+      esac
+    done
+    if [ "$literal" = 1 ]; then
+      printf '%s' "$1" >> "$FM_FAKE_COMPOSER"
+    elif [ "${1:-}" = Enter ] && [ -s "$FM_FAKE_COMPOSER" ]; then
+      printf 'SUBMIT: %s\n' "$(cat "$FM_FAKE_COMPOSER")" >> "$FM_SEND_LOG"
+      : > "$FM_FAKE_COMPOSER"
+    fi
+    exit 0 ;;
+  display-message)
+    case "$*" in *cursor_y*) printf '%s\n' "$((4 + rows))"; exit 0 ;; esac
+    printf 'fakepane\n'; exit 0 ;;
+  capture-pane)
+    e=$(printf '\033')
+    fill="${e}[0;48;2;45;45;45m" dim="${e}[0;2;48;2;45;45;45m" reset="${e}[0m"
+    case " $* " in *' -e '*) ;; *) e='' fill='' dim='' reset='' ;; esac
+    printf '%s\n' "${e:+${e}[0;1;2;48;2;55;55;55m}› ${e:+${e}[0;48;2;55;55;55m}Reply with just the word ok.$reset"
+    printf '%s\n' "${e:+${e}[0;48;2;55;55;55m}$reset" "${e:+${e}[0;2m}• ${reset}ok$reset" '' "$fill$reset"
+    if [ -s "$FM_FAKE_COMPOSER" ]; then
+      fold -w 60 "$FM_FAKE_COMPOSER" | awk -v fill="$fill" -v reset="$reset" '{ print fill "  " $0 reset }'
+    else
+      printf '%s\n' "$fill  ${dim}Ask Codex to do anything$reset"
+    fi
+    printf '%s\n' "$fill$reset" "$reset  ? for shortcuts$reset"
+    exit 0 ;;
+  list-windows) printf 'fm-t1\n'; exit 0 ;;
+esac
+exit 0
+SH
+  chmod +x "$1/fakebin/tmux"
+}
+
+# The same handoff on codex's glyph-less composer, which only a styled capture
+# can locate: an idle composer is rung, our own stranded doorbell is submitted
+# rather than typed over, and any other draft is left untouched.
+test_ring_reads_codex_glyphless_composer() {
+  local dir state rec doorbell log composer rc other
+  dir="$TMP_ROOT/ring-glyphless"
+  state="$dir/state"
+  mkdir -p "$state"
+  make_glyphless_codex_stub "$dir"
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  doorbell=$(inbox_lib "$state" fm_task_inbox_doorbell_line "$rec")
+  log="$dir/send.log"; composer="$dir/composer"
+  ring() {
+    PATH="$dir/fakebin:$PATH" FM_SEND_LOG="$log" FM_FAKE_COMPOSER="$composer" \
+      inbox_lib "$state" fm_task_inbox_ring tmux sess:fm-t1 "$rec" fm-t1
+  }
+
+  : > "$log"; : > "$composer"
+  rc=0; ring || rc=$?
+  [ "$rc" = 0 ] || fail "an idle glyph-less codex composer should be rung, got rc $rc"
+  [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
+    || fail "the doorbell should be typed and submitted once on an idle glyph-less composer:"$'\n'"$(cat "$log")"
+
+  : > "$log"; printf '%s' "$doorbell" > "$composer"
+  rc=0; ring || rc=$?
+  [ "$rc" = 0 ] || fail "our own doorbell stranded in a glyph-less composer should be submitted, got rc $rc"
+  [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
+    || fail "the stranded doorbell should be submitted exactly once, not retyped:"$'\n'"$(cat "$log")"
+  [ ! -s "$composer" ] || fail "the stranded doorbell was left in the glyph-less composer"
+
+  for other in 'a half-typed draft' "$doorbell and a draft"; do
+    : > "$log"; printf '%s' "$other" > "$composer"
+    rc=0; ring || rc=$?
+    [ "$rc" = 1 ] || fail "another draft in a glyph-less composer should skip the ring, got rc $rc for: $other"
+    [ ! -s "$log" ] || fail "another draft in a glyph-less composer was submitted:"$'\n'"$(cat "$log")"
+    [ "$(cat "$composer")" = "$other" ] || fail "another draft in a glyph-less composer was changed: $(cat "$composer")"
+  done
+  pass "inbox: the ring reads codex's glyph-less composer - rings it idle, submits its own stranded doorbell, skips other drafts"
+}
+
 test_idempotent_write_dedups_exact_body() {
   local state r1 r2 r3 r4 count text
   state="$TMP_ROOT/idem/state"; mkdir -p "$state"
@@ -803,6 +896,7 @@ test_doorbell_is_a_shell_noop
 test_doorbell_rejects_terminal_controls
 test_ring_skips_dead_agent
 test_ring_submits_its_own_stuck_doorbell
+test_ring_reads_codex_glyphless_composer
 test_idempotent_write_dedups_exact_body
 test_idempotent_write_follows_concurrent_ack
 test_handled_mv_dedups_by_sequence
