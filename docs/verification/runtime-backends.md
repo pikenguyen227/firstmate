@@ -819,6 +819,7 @@ The container proof for the glyph-less row is the composer's own block in the st
 A padding row is blank or holds only braille starfield cells, as the codex 0.154 capture above draws them.
 A dim transcript row reading exactly the placeholder carries no such block and is never the composer, and a draft typed into the glyph-less block reads `pending` and is what the composer-content read returns.
 `test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (`pending`, and extracted as the draft), the placeholder words typed at normal intensity (`pending`), a dim placeholder row outside the composer block (never `empty`), and the unchanged `›` composer.
+`test_ring_reads_codex_glyphless_composer` in `tests/fm-task-inbox.test.sh` pins the steering doorbell over that composer, whose content only the styled read can locate: an idle composer is rung, the ring's own stranded doorbell is submitted rather than retyped, and any other draft is left untouched.
 
 ## Steering-inbox doorbell
 
@@ -1182,7 +1183,7 @@ The composer row lands outside a bounded 20-row tail of the pane, so the adapter
 The pre-Enter payload proof then judged the typed command unsent, pressed Ctrl+U, and reported `send-failed` without ever pressing Enter, so `bin/fm-control.sh exit` never exited the worker (and `bin/fm-secondmate-restart.sh` inherited the failure through its exit step).
 
 The fix captures the FULL VISIBLE VIEWPORT for every herdr adapter composer read (`pane read --source visible [--format ansi]`, `fm_backend_herdr_composer_state` and `fm_backend_herdr_composer_content`): the composer is by definition inside the viewport, and the viewport is the one bound that always contains it.
-The shared inbox pending-line confirmation read (`bin/fm-task-inbox-lib.sh`) stays a bounded tail on every backend, herdr included; its payloads are task lines, not slash commands, so the popup shape does not arise there.
+The shared inbox pending-line confirmation read (`bin/fm-task-inbox-lib.sh`) reads through `fm_backend_herdr_composer_content` first and keeps a bounded tail only as its fallback; its payloads are task lines, not slash commands, so the popup shape does not arise there.
 The popup rows sit below the composer's closing rule, which is a structural edge row, so the shared classifier still selects only the composer and the menu rows never read as typed text.
 Verified live in the lab: with the popup up the state read answers `pending` (previously `empty`) and the payload proof returns `/exit` (previously empty), the submit presses Enter, and the Claude process exits, leaving the shell prompt.
 Growing the window only adds rows above the composer, so the bottom-most-shape selection, the footer zone, and every previously passing verdict are unchanged.
