@@ -1,0 +1,28 @@
+bin/backends/herdr.sh
+  s_95e9a9a9f4041d::t_a59e25dcb03de4 3182-3184
+bin/fm-composer-lib.sh
+  s_95e9a9a9f4041d::t_a59e25dcb03de4 633-638
+docs/configuration.md
+  s_95e9a9a9f4041d::t_df3fd9d4b5e38d 2660
+docs/herdr-backend.md
+  s_95e9a9a9f4041d::t_a59e25dcb03de4 552-553,620
+docs/verification/runtime-backends.md
+  s_95e9a9a9f4041d::t_2a1a512ef5d5d6 822
+  s_95e9a9a9f4041d::t_a59e25dcb03de4 1186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc90e6af5927eb990fed7004b865970c7c6d6b3e",
+  "prompts": {},
+  "sessions": {
+    "s_95e9a9a9f4041d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "614fb1bd-805c-4eee-8139-4e99b6b90b8a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
