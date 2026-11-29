@@ -808,6 +808,15 @@ tests/fm-composer-codex-idle-live-e2e.test.sh
 The verification machine runs its fleet on Herdr and has no tmux installed, so on 2026-09-15 that guard reported `skip: live: tmux absent` there, and the Herdr capture above is this entry's live evidence.
 The guard also notes whether the starfield and the placeholder were actually drawn during its read, because codex need not animate them under every model or mode; a refresh on a tmux host should record that note beside the verdict rather than assume the starfield was exercised.
 
+### 2026-11-29 codex-cli 0.172.0 glyph-less placeholder composer
+
+Verified on 2026-11-29 on macOS arm64 (Darwin 27.2.0) against codex-cli 0.172.0, launched idle in a 160x45 pseudo-terminal and rendered from its own output stream, after one completed turn.
+Codex draws its composer as background-filled rows (`48;2;45;45;45`) holding a bold `›` and the SGR-2 dim `Ask Codex to do anything` placeholder, keeps each submitted message in the transcript on a `›` row with bright text, and, after one Escape, replaces the footer's shortcut hint with `esc again to edit previous message`.
+The fleet reported the same composer drawn with no `›` on the placeholder row, while idle and empty; that glyph-less shape was not reproduced on this machine and is pinned from the reported description.
+Before the fix that row was no composer shape, so the cursorless bottom-most rule selected the transcript's `›` row and answered `pending`, which skipped every steering doorbell and refused every relaunch.
+Removing the `›` from the real 0.172.0 render reproduced that `pending`; after the fix the same screen, with or without the esc hint, reads `empty` under the Herdr and Zellij styled profiles and with a tmux cursor on the placeholder row, and `unknown` from a plain capture.
+`test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (never `empty`), the placeholder words typed at normal intensity (`pending`), and the unchanged `›` composer.
+
 ## Steering-inbox doorbell
 
 The steering channel's one behavioral assumption - a real worker agent follows the constant self-describing doorbell line (list the inbox, read and act on its records in numeric order, then `mv` each into `handled/`) - was verified on 2026-08-23 against every installed verified harness, on tmux 3.6a, macOS arm64, on an isolated private socket, driving the REAL `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
@@ -1533,6 +1542,7 @@ Real captures verified these active distinctions:
 - Dim or faint suggestion text is ghost content, while normally styled text is pending input.
 - A bare shell prompt has no safe agent-composer container and is unknown.
 - Codex 0.154's idle braille starfield rows are composer furniture, with the dated Herdr evidence and refresh command in [Composer classification matrix](#composer-classification-matrix).
+- Codex's dim placeholder alone on a composer row with no `›` is an empty bare composer only when styling proves it ghost, with the dated evidence in [Composer classification matrix](#composer-classification-matrix).
 
 `tests/fm-composer-ghost.test.sh`, `tests/fm-composer-lib.test.sh`, and the Herdr composer cases pin the exact captured ANSI bytes.
 The U+2063 operational and routed-request separators were exercised through a real Pi-on-Herdr path; the byte-exact active regression is:

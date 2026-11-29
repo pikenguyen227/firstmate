@@ -937,6 +937,81 @@ test_bare_shell_prompt_with_command_is_not_empty
 test_bordered_shell_glyph_is_empty
 test_agent_glyphs_are_empty_bordered_and_bare
 test_empty_content_is_empty
+test_matrix_codex_glyphless_placeholder_composer() {
+  # Codex's styled screen after one completed turn, rendered from codex-cli
+  # 0.172.0's own output stream: the transcript keeps the submitted message
+  # on a `›` row with bright text, and the live composer is a block of
+  # background-filled rows holding the dim `Ask Codex to do anything`
+  # placeholder. The fleet's newer codex TUI draws that placeholder row with
+  # NO `›` glyph, sometimes with a transient `esc again to edit previous
+  # message` hint in the footer. With no glyph the composer row was no shape,
+  # so the cursorless bottom-most rule selected the transcript's `›` row and
+  # read `pending`, skipping every doorbell and refusing every relaunch.
+  local cbg="${ESC}[0;48;2;45;45;45m" tbg="${ESC}[0;48;2;55;55;55m"
+  local transcript worked status shortcuts eschint top bottom
+  local glyphless glyphful typed_glyph typed_glyphless typed_words
+  local screen screen_hint screen_old screen_typed screen_typed_nog screen_words screen_noplace plain
+  transcript="${ESC}[0;1;2;48;2;55;55;55m› ${tbg}Reply with just the word ok and nothing else.${ESC}[0m"$'\n'"${tbg}${ESC}[0m"$'\n'"${ESC}[0;2m• ${ESC}[0mok${ESC}[0m"
+  worked="${ESC}[0;2m  Worked for 9s • 08:42${ESC}[0m"
+  top="${cbg}${ESC}[0m"
+  bottom="${cbg}${ESC}[0m"
+  glyphless="${cbg} ${cbg} ${ESC}[0;2;48;2;45;45;45mAsk Codex to do anything${cbg}${ESC}[0m"
+  glyphful="${ESC}[0;1;48;2;45;45;45m›${cbg} ${ESC}[0;2;48;2;45;45;45mAsk Codex to do anything${cbg}${ESC}[0m"
+  typed_glyph="${ESC}[0;1;48;2;45;45;45m›${cbg} hello draft${ESC}[0m"
+  typed_glyphless="${cbg}  hello draft${ESC}[0m"
+  typed_words="${cbg}  Ask Codex to do anything${ESC}[0m"
+  status="${ESC}[0m  ${ESC}[0;38;2;246;226;183mGPT-6.1-Sol medium${ESC}[0;38;2;139;139;139m · ${ESC}[0;38;2;171;223;167m~/Projects/demo${ESC}[0;38;2;139;139;139m · ${ESC}[0;38;2;148;226;213mReply with ok${ESC}[0m"
+  shortcuts="${ESC}[0m  ${ESC}[0;1;38;2;221;221;221m←${ESC}[0;38;2;139;139;139m for agents · ${ESC}[0;1;38;2;221;221;221m?${ESC}[0;38;2;139;139;139m for shortcuts${ESC}[0m"
+  eschint="${ESC}[0m  ${ESC}[0;1;38;2;221;221;221mesc${ESC}[0;38;2;139;139;139m again to edit previous message${ESC}[0m"
+  # The composer row is row 6 in every screen below.
+  screen="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_hint="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$eschint"
+  screen_old="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$glyphful"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_typed="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$typed_glyph"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_typed_nog="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$typed_glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_words="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$typed_words"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  screen_noplace="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$bottom"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+
+  # NON-VACUOUSNESS: the composer row really carries no agent glyph, and the
+  # transcript's bright `›` row above it really is the fallback that reads
+  # pending once the placeholder row is gone - the exact false verdict.
+  plain=$(printf '%s\n' "$glyphless" | fm_composer_strip_ansi)
+  fm_composer_normalize_trim_var plain
+  [ "$plain" = 'Ask Codex to do anything' ] \
+    || fail "fixture drift: the glyph-less composer row must read only the placeholder, got '$plain'"
+  assert_screen "codex composer without its placeholder row falls back to the transcript" \
+    pending "$CAPS_STYLED" "$screen_noplace"
+
+  # New empty composer, with and without the esc hint: empty wherever styling
+  # proves the placeholder ghost; unknown (never empty) on a plain capture.
+  assert_screen "codex glyph-less empty composer on herdr" empty "$CAPS_STYLED" "$screen"
+  assert_screen "codex glyph-less empty composer on zellij" empty "$CAPS_STYLED_NOID" "$screen"
+  assert_screen "codex glyph-less empty composer on tmux" empty "$CAPS_TMUX" "$screen" 6
+  assert_screen "codex glyph-less empty composer on cmux/orca" unknown "$CAPS_PLAIN" \
+    "$(printf '%s\n' "$screen" | fm_composer_strip_ansi)"
+  assert_screen "codex glyph-less empty composer plus esc hint on herdr" empty "$CAPS_STYLED" "$screen_hint"
+  assert_screen "codex glyph-less empty composer plus esc hint on zellij" empty "$CAPS_STYLED_NOID" "$screen_hint"
+  assert_screen "codex glyph-less empty composer plus esc hint on tmux" empty "$CAPS_TMUX" "$screen_hint" 6
+
+  # New composer with typed text: pending with the glyph, and never empty
+  # without it (the glyph-less typed row is no container proof of its own).
+  assert_screen "codex typed composer on herdr" pending "$CAPS_STYLED" "$screen_typed"
+  assert_screen "codex typed composer on tmux" pending "$CAPS_TMUX" "$screen_typed" 6
+  assert_screen "codex glyph-less typed composer on herdr" pending "$CAPS_STYLED" "$screen_typed_nog"
+  assert_screen "codex glyph-less typed composer on tmux" unknown "$CAPS_TMUX" "$screen_typed_nog" 6
+  # DIVERGENCE: the placeholder's own words typed at normal intensity are
+  # real input, so the empty verdict above can only come from the styling.
+  assert_screen "placeholder words typed bright on herdr" pending "$CAPS_STYLED" "$screen_words"
+  assert_screen "placeholder words typed bright on tmux" pending "$CAPS_TMUX" "$screen_words" 6
+
+  # The `›` composer form keeps its verdicts.
+  assert_screen "codex glyph composer on herdr" empty "$CAPS_STYLED" "$screen_old"
+  assert_screen "codex glyph composer on tmux" empty "$CAPS_TMUX" "$screen_old" 6
+  assert_screen "codex glyph composer on cmux/orca" unknown "$CAPS_PLAIN" \
+    "$(printf '%s\n' "$screen_old" | fm_composer_strip_ansi)"
+  pass "matrix: codex's glyph-less placeholder composer is empty only when styling proves it; typed text still refuses"
+}
+
 test_idle_placeholder_is_empty
 test_idle_placeholder_case_mode_is_explicit
 test_real_text_is_pending
@@ -951,6 +1026,7 @@ test_matrix_cursor_reverse_video_placeholder_remnant
 test_matrix_herdr_halfblock_rule_bounds_bare_wrap
 test_matrix_omp_status_row_bounds_bare_composer
 test_matrix_codex_idle_starfield_furniture
+test_matrix_codex_glyphless_placeholder_composer
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
 test_matrix_opencode_leftbar_signals

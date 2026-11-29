@@ -57,6 +57,9 @@
 #   bare       - an agent prompt glyph row with no border at all (claude `❯`,
 #                codex `›`, muse `⟩`, cursor `→`). The agent glyph is itself the container
 #                proof; a bare SHELL glyph (`>` `$` `%` `#`) never is.
+#                Codex's own empty-composer placeholder standing alone on a
+#                row with no glyph is the one glyph-less bare row
+#                (FM_COMPOSER_GLYPHLESS_PLACEHOLDER below).
 #                A bare composer's WRAP region (typed input continuing on the
 #                rows beneath the glyph row) is bounded by blank rows, by
 #                structural edges, and by the FURNITURE rows a harness draws
@@ -133,7 +136,10 @@
 # idle placeholder - which a
 # plain capture cannot tell apart from text a human typed. codex-cli 0.154.0
 # draws its `Ask Codex to do anything` placeholder as SGR-2 dim text after the
-# bare `›` glyph, which fm_composer_strip_ghost removes.
+# bare `›` glyph, which fm_composer_strip_ghost removes. A codex composer can
+# also show that placeholder with NO `›` glyph on its background-filled row;
+# that row is still a bare composer, read empty only when styling proves the
+# whole placeholder ghost (FM_COMPOSER_GLYPHLESS_PLACEHOLDER).
 # fm_composer_strip_ghost is the ONE ANSI-aware extractor of "real typed
 # content": it drops every de-emphasized run - dim/faint (SGR 2) AND a
 # dark/muted TRUECOLOR foreground - and keeps only normal-intensity,
@@ -467,6 +473,21 @@ FM_COMPOSER_SHELL_PROMPT_GLYPHS=$(printf '%s\n' '>' '$' '%' '#')
 # live, devin 3000.11.1). FM_COMPOSER_IDLE_RE overrides for an unverified harness;
 # matching is case-insensitive.
 FM_COMPOSER_IDLE_RE_DEFAULT='^Ask anything(\.\.\.|…)|^Plan, search, build anything$|^Add a follow-up$|^Ask Devin to build features, fix bugs, or work on your code$'
+
+# Codex's empty composer can draw its dim `Ask Codex to do anything`
+# placeholder on its background-filled row WITHOUT the `›` glyph (reported live
+# on the fleet's newer codex TUI). With no glyph that row was no shape at all,
+# so the cursorless "bottom-most shape wins" rule fell back to the last `›`
+# user-message row in the transcript above and read its bright text as
+# `pending`, skipping every doorbell to an idle codex pane. A row whose plain
+# text is exactly this placeholder (braille furniture aside) is therefore a
+# bare composer candidate in its own right, and _fm_composer_classify_bare_row
+# reads it `empty` ONLY when ghost stripping removes the whole placeholder: the
+# same words typed at normal intensity stay `pending`, and an unstyled capture
+# that cannot tell the two apart stays `unknown`. The comparison is an exact,
+# case-sensitive string match, so no prefix or extension of the words is ever
+# furniture.
+FM_COMPOSER_GLYPHLESS_PLACEHOLDER='Ask Codex to do anything'
 
 # Opencode draws a mode/model footer line INSIDE its left-bar composer
 # ("Build · GPT-5.5 Fast OpenAI · high"). It is composer furniture, not typed
@@ -887,7 +908,8 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
     if [ "$top" -lt 0 ] && fm_composer_leading_shell_glyph_var glyph "$trimmed" \
        && ! _fm_composer_row_is_pi_status "$trimmed"; then
       FM_COMPOSER_SCAN_SHELL_ROW=$row
-    elif fm_composer_leading_agent_glyph_var glyph "$trimmed"; then
+    elif fm_composer_leading_agent_glyph_var glyph "$trimmed" \
+       || _fm_composer_row_is_glyphless_placeholder "$trimmed"; then
       FM_COMPOSER_SCAN_BARE_ROW=$row
     fi
     # Cursor safety: a cursor sitting on a structural edge row is never an
@@ -1154,6 +1176,18 @@ _fm_composer_classify_bare_row() {  # <screen> <styled> <row>
   plain=$(_fm_composer_row_content "$raw" 0)
   _fm_composer_bare_row_strip_furniture_var content
   _fm_composer_bare_row_strip_furniture_var plain
+  # A glyph-less codex placeholder row is empty only when ghost stripping (plus
+  # braille furniture removal) leaves nothing; any surviving text falls through
+  # to the ordinary verdict, which reads it pending (or unknown unstyled).
+  if [ "$styled" = 1 ] && _fm_composer_row_is_glyphless_placeholder "$plain"; then
+    local body
+    body=$(printf '%s\n' "$content" | fm_composer_strip_braille)
+    fm_composer_normalize_trim_var body
+    if [ -z "$body" ]; then
+      printf 'empty'
+      return 0
+    fi
+  fi
   state=$(fm_composer_classify_content 0 "$content" \
     "${FM_COMPOSER_IDLE_RE:-$FM_COMPOSER_IDLE_RE_DEFAULT}" insensitive "$plain" 0 "$styled")
   if [ "$styled" != 1 ] && [ "$state" = pending ]; then
@@ -1189,6 +1223,19 @@ _fm_composer_row_is_braille_furniture() {  # <row>
   rest=$(printf '%s\n' "$row" | fm_composer_strip_braille)
   fm_composer_normalize_trim_var rest
   [ -z "$rest" ]
+}
+
+# _fm_composer_row_is_glyphless_placeholder: 0 when the plain row, braille
+# furniture removed, is exactly codex's glyph-less empty-composer placeholder
+# (FM_COMPOSER_GLYPHLESS_PLACEHOLDER above). A plain-text test only:
+# it makes the row a composer CANDIDATE, never an empty verdict on its own.
+# The substring pre-check keeps the per-row scan free of a subprocess.
+_fm_composer_row_is_glyphless_placeholder() {  # <row>
+  local row=$1
+  case "$row" in *"$FM_COMPOSER_GLYPHLESS_PLACEHOLDER"*) ;; *) return 1 ;; esac
+  row=$(printf '%s\n' "$row" | fm_composer_strip_braille)
+  fm_composer_normalize_trim_var row
+  [ "$row" = "$FM_COMPOSER_GLYPHLESS_PLACEHOLDER" ]
 }
 
 # _fm_composer_bare_row_strip_furniture_var: on a bare agent-glyph row, reduce
