@@ -101,7 +101,7 @@ ok - treehouse v2.3.0: S5 a nested get inside a held slot's subshell hands out a
 ok - treehouse v2.3.0: S4 primary fails after the retry bound naming 4 foreign slots and their owning clone; all 5 left intact
 # spawn livem7 home=mate-home rc=1 elapsed=2s
 #   err| error: could not resolve this home's own Treehouse pool root: pool root '<tmp>/mate-home/user-state/firstmate/treehouse-pools/livemate-57b4b6c5fe39' sits under firstmate home '<tmp>/mate-home', whose supervisor instructions its workers would load; refusing to allocate a worktree from another home's pool; inspect window fm-lab-fm-pool-live-<n>:w5:p2
-#   treehouse (cwd<TAB>argv)| 
+#   treehouse (cwd<TAB>argv)|
 ok - treehouse v2.3.0: S7 a pool root under a firstmate home refuses the spawn before any treehouse call
 # S8 seeded legacy slots: claimed=<tmp>/mate-home/state/treehouse-pool/.treehouse/app-4f66b9/1 free=<tmp>/mate-home/state/treehouse-pool/.treehouse/app-4f66b9/2 dirty=<tmp>/mate-home/state/treehouse-pool/.treehouse/app-4f66b9/3 leased=<tmp>/mate-home/state/treehouse-pool/.treehouse/app-4f66b9/4
 # spawn livem8 home=mate-home rc=0 elapsed=10s

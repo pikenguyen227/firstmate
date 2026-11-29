@@ -31,6 +31,8 @@ VERSIONED_CLAUDE="$CLAUDE_VERSION_DIR/2.1.220"
 FAKEBIN=$(fm_fakebin "$TMP_ROOT/harness-bin")
 ln -s /bin/bash "$FAKEBIN/claude"
 NAMED_CLAUDE="$FAKEBIN/claude"
+ln -s /bin/bash "$FAKEBIN/omp"
+NAMED_OMP="$FAKEBIN/omp"
 
 # --- unit layer: identity behind a deterministic process table ---------------
 
@@ -140,6 +142,20 @@ SH
   pass "session-lock: a harness that is pid 1 of its own namespace is examined, not skipped"
 }
 
+test_bun_run_omp_is_identified_on_both_platforms() {
+  local comm fakebin
+  fakebin=$(fm_fakebin "$TMP_ROOT/bun-omp")
+  # macOS reports the executable path in comm, procps on Linux the exec name.
+  for comm in bun /Users/u/.bun/bin/bun /opt/homebrew/bin/bun; do
+    lib_eval "$fakebin" "fm_harness_process_matches '$comm' 'bun /Users/u/.bun/bin/omp'" \
+      || fail "$comm running the omp launcher must be identified"
+    if lib_eval "$fakebin" "fm_harness_process_matches '$comm' 'bun /Users/u/.bun/bin/ompd'"; then
+      fail "$comm running ompd was identified as a harness"
+    fi
+  done
+  pass "session-lock: a bun-run omp script is identified under both platforms' comm reporting"
+}
+
 test_ordinary_paths_are_never_harness_processes() {
   local dir fakebin shape
   dir="$TMP_ROOT/ordinary-paths"
@@ -230,55 +246,6 @@ SH
   lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
     || fail "the contiguous harness run did not recognize its own lock"
   pass "session-lock: ownership stops at the first non-harness gap above the contiguous run"
-}
-
-# OpenCode 2 runs every shell-tool command under its own `opencode-pty daemon`
-# helper, a child of the `opencode serve` process that hosts the plugins and the
-# conversation. That helper lives under OpenCode's cache tree, so both its name
-# and its path look like OpenCode, yet it is not the session: the watch-arm
-# plugin proves ownership by walking up from its own (serve) pid, which can never
-# reach a child. Process shape verified live on @opencode/cli 2.3.2 (macOS).
-test_opencode_pty_helper_is_not_the_session() {
-  local dir fakebin got
-  dir="$TMP_ROOT/opencode-pty"
-  fakebin=$(fm_fakebin "$dir")
-  mkdir -p "$dir/state"
-  cat > "$fakebin/ps" <<'SH'
-#!/usr/bin/env bash
-set -u
-field= pid=
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -o) field=$2; shift 2 ;;
-    -p) pid=$2; shift 2 ;;
-    *) shift ;;
-  esac
-done
-pty=/var/folders/T/lab/cache/opencode/bin/opencode-pty/0.6.0-9a39dc481a87f890/opencode-pty
-case "$pid:$field" in
-  20749:comm=) printf '%s\n' "$pty" ;;
-  20749:args=) printf '%s\n' "$pty daemon --runtime-dir /var/folders/T/run" ;;
-  20749:ppid=) printf '%s\n' 4649 ;;
-  4649:comm=) printf '%s\n' /tmp/oc/node_modules/@opencode/cli/bin/opencode.exe ;;
-  4649:args=) printf '%s\n' '/tmp/oc/node_modules/@opencode/cli/bin/opencode.exe serve --stdio --port 0' ;;
-  4649:ppid=) printf '%s\n' 1 ;;
-  *:comm=) printf '%s\n' bash ;;
-  *:args=) printf '%s\n' 'bash /repo/bin/fm-session-start.sh' ;;
-  *:ppid=) printf '%s\n' 20749 ;;
-esac
-SH
-  chmod +x "$fakebin/ps"
-
-  got=$(lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
-    || fail "the OpenCode serve session was not found above its pty helper"
-  [ "$got" = 4649 ] || fail "ancestry resolved '$got', expected the OpenCode serve session pid 4649, not its pty helper"
-  if lib_eval "$fakebin" 'fm_harness_pid_alive 20749'; then
-    fail "the OpenCode pty helper passed the harness-liveness predicate"
-  fi
-  printf '4649\n' > "$dir/state/.lock"
-  lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
-    || fail "a shell under the OpenCode pty helper did not recognize the serve session's lock"
-  pass "session-lock: OpenCode 2's pty helper is skipped so the serve session owns the lock"
 }
 
 test_competing_version_named_session_is_seen_as_live() {
@@ -476,115 +443,431 @@ test_anchor_pid_is_the_model_loop_process_only_for_a_trusted_id() {
   pass "session-lock: a trusted id anchors the lock on the model-loop process, anything else on the outermost pid"
 }
 
-reclaimable() {  # <fakebin> <state>
-  lib_eval "$1" "fm_session_lock_owner_reclaimable '$2'"
-}
+# --- Cygwin / Git-for-Windows layer ------------------------------------------
+#
+# Both of this platform's departures are reproduced here rather than assumed, so
+# these run identically on Linux and macOS CI: its ps rejects -o outright, and
+# every shell it reports has its parent link severed at 1 because the real parent
+# is a Windows process Cygwin cannot see.
 
-registry_record() {  # <config-dir> <pid> <session-id>
-  mkdir -p "$1/sessions"
-  printf '{"pid":%s,"sessionId":"%s"}\n' "$2" "$3" > "$1/sessions/$2.json"
-}
-
-# The third verdict never grants ownership; it only lets a re-keyed session
-# take over a live front-end that Claude's own session registry proves runs no
-# conversation at all while no live process runs the recorded one. Every weaker
-# combination, including an owner whose record names any other conversation (a
-# healthy session mid-/clear), keeps the live owner foreign.
-test_idle_claude_owner_is_reclaimable_only_with_registry_proof() {
-  local dir fakebin state cc
-  dir="$TMP_ROOT/reclaimable-owner"
+# A fakebin whose ps behaves like Cygwin's and whose uname reports MINGW.
+# The Windows-side table is supplied per case through FM_TEST_WIN_TABLE, in the
+# same column order the real `ps -W` prints.
+cygwin_fakebin() {  # <dir>
+  local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  state="$dir/state"
-  cc="$dir/claude-config"
-  mkdir -p "$state"
-  write_background_session_ps "$fakebin"
-  printf '700\n' > "$state/.lock"
-  printf 'S1\n' > "$state/.lock-session"
-  registry_record "$cc" 700 ""
-  registry_record "$cc" 710 S2
-
-  # The divergence itself: the re-keyed session neither owns the lock nor sees
-  # the idle front-end as foreign, only reclaimable.
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 owned "$fakebin" "$state"; then
-    fail "a re-keyed session owned the front-end's lock outright"
-  fi
-  CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state" \
-    || fail "an idle front-end that runs no conversation was not reclaimable"
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 foreign_owner "$fakebin" "$state" >/dev/null; then
-    fail "a reclaimable front-end was still reported as a foreign live owner"
-  fi
-
-  # Each missing proof keeps the owner foreign.
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=700 reclaimable "$fakebin" "$state"; then
-    fail "an untrusted id reclaimed the lock"
-  fi
-  if CLAUDE_CONFIG_DIR=$cc reclaimable "$fakebin" "$state"; then
-    fail "a session with no id reclaimed the lock"
-  fi
-  if CLAUDE_CONFIG_DIR="$dir/absent" FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a missing registry was read as proof"
-  fi
-  registry_record "$cc" 700 S1
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a front-end still running the recorded session was reclaimable"
-  fi
-  registry_record "$cc" 700 S3
-  registry_record "$cc" 730 S3
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a live owner whose record names a different live conversation was reclaimable"
-  fi
-  rm -f "$cc/sessions/730.json"
-  registry_record "$cc" 700 ""
-  registry_record "$cc" 750 S1
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a recorded session still live in another process was reclaimable"
-  fi
-  if FM_TEST_KILL_RC=1 CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a dead owner was judged reclaimable instead of left to the stale path"
-  fi
-  rm -f "$cc/sessions/750.json"
-  registry_record "$cc" 710 S1
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a registry that has not caught up with this session's re-key was trusted"
-  fi
-  registry_record "$cc" 710 S2
-  rm -f "$cc/sessions/700.json"
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "an owner with no registry record was reclaimable"
-  fi
-  registry_record "$cc" 700 ""
-  printf '{"pid":' > "$cc/sessions/760.json"
-  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "a malformed registry record was ignored instead of read as uncertainty"
-  fi
-  rm -f "$cc/sessions/760.json"
-  # An ancestor owner is owned, never reclaimed.
-  if FM_TEST_DAEMON_PRESENT=1 CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
-    fail "an ancestor owner was judged reclaimable"
-  fi
-  CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state" \
-    || fail "the restored proof no longer reclaims"
-  pass "session-lock: an idle Claude front-end is reclaimable only when the session registry proves it runs no conversation"
+  cat > "$fakebin/uname" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' 'MINGW64_NT-10.0-26200'
+SH
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+set -u
+for a in "$@"; do
+  # Cygwin's ps has no -o option at all; it fails the whole invocation.
+  [ "$a" = "-o" ] && { echo "ps: unknown option -- o" >&2; exit 1; }
+done
+mode=p full=0 pid=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -W) mode=W; shift ;;
+    -f) full=1; shift ;;
+    -p) pid=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$mode" = W ]; then
+  [ -z "${FM_TEST_WIN_PS_FAIL:-}" ] || { echo "ps: cannot read the Windows process table" >&2; exit 1; }
+  printf '%s\n' '      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND'
+  [ -n "${FM_TEST_WIN_TABLE:-}" ] && printf '%s\n' "$FM_TEST_WIN_TABLE"
+  exit 0
+fi
+# The Cygwin-side table. 700 is an MSYS-native harness; everything else is an
+# ordinary shell whose parent link is severed exactly as the real ps reports it.
+case "$pid" in
+  700) comm='/opt/claude/versions/2.1.220'; ppid=1 ;;
+  *)   comm='/usr/bin/bash'; ppid=${FM_TEST_CYG_PPID:-1} ;;
+esac
+if [ "$full" = 1 ]; then
+  printf '%s\n' '     UID     PID    PPID  TTY        STIME COMMAND'
+  printf 'u %s %s ? 00:00:00 %s\n' "$pid" "$ppid" "$comm"
+else
+  printf '%s\n' '      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND'
+  printf '%s %s %s 9999 ? 0 00:00:00 %s\n' "$pid" "$ppid" "$pid" "$comm"
+fi
+SH
+  chmod +x "$fakebin/uname" "$fakebin/ps"
+  printf '%s\n' "$fakebin"
 }
 
-test_reanchor_need_follows_the_trusted_model_loop() {
-  local dir fakebin state
-  dir="$TMP_ROOT/reanchor-need"
+# WINPID 7204 is the session harness. 4321 is an ordinary desktop process, and
+# 5150 is the path-shaped lookalike that must never read as a harness.
+WIN_TABLE='  4201508       0       0       7204  ?              0 22:24:48 C:\Users\u\.local\bin\claude.exe
+  4198625       0       0       4321  ?              0 22:24:48 C:\Windows\explorer.exe
+  4199454       0       0       5150  ?              0 22:24:48 C:\tools\claude-notes\helper.exe'
+
+test_windows_session_is_identified_from_its_published_pid() {
+  local dir fakebin got
+  dir="$TMP_ROOT/win-published"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+  printf 'win:7204\n' > "$dir/state/.lock"
+
+  got=$(FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+    || fail "the session was not identified at all on a severed Cygwin parent link"
+  [ "$got" = 'win:7204' ] || fail "expected the tagged Windows session pid win:7204, got '$got'"
+  FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_harness_pid_alive win:7204' \
+    || fail "a live Windows-side session was classified as a dead lock owner"
+  FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
+    || fail "the session holding the lock did not recognize itself as the owner"
+  pass "session-lock: a Windows session is identified from its published pid across the severed parent link"
+}
+
+test_windows_published_pid_is_confirmed_before_it_is_trusted() {
+  local dir fakebin
+  dir="$TMP_ROOT/win-unconfirmed"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+
+  # A published pid is a claim. Each of these shapes must be discarded rather
+  # than bound: a process that is gone, one that is not a harness at all, and a
+  # path that merely contains the harness name inside a longer component.
+  for claimed in 9999 4321 5150; do
+    if FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID="$claimed" lib_eval "$fakebin" 'fm_harness_ancestry_pid'; then
+      fail "published pid $claimed was bound as this session's harness without confirmation"
+    fi
+    if FM_TEST_WIN_TABLE="$WIN_TABLE" lib_eval "$fakebin" "fm_harness_pid_alive win:$claimed"; then
+      fail "published pid $claimed passed the harness-liveness predicate"
+    fi
+  done
+  pass "session-lock: a published Windows pid is confirmed against the process table before it is trusted"
+}
+
+test_windows_pid_is_never_resolved_as_a_cygwin_pid() {
+  local dir fakebin
+  dir="$TMP_ROOT/win-namespace"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+
+  # 700 is a harness in the CYGWIN table and absent from the Windows one. The
+  # two namespaces overlap numerically, so resolving a tagged pid through the
+  # local table would bind a home to whatever unrelated process holds that
+  # number - which is exactly what the tag exists to prevent.
+  FM_TEST_WIN_TABLE="$WIN_TABLE" lib_eval "$fakebin" 'fm_harness_pid_alive 700' \
+    || fail "fixture is vacuous: pid 700 must be a live harness in the Cygwin table"
+  if FM_TEST_WIN_TABLE="$WIN_TABLE" lib_eval "$fakebin" 'fm_harness_pid_alive win:700'; then
+    fail "a tagged Windows pid was resolved against the Cygwin process table"
+  fi
+  pass "session-lock: a tagged Windows pid is never resolved against the Cygwin process table"
+}
+
+test_a_published_identity_is_accepted_by_the_gates_that_read_the_lock() {
+  local dir fakebin identity
+  dir="$TMP_ROOT/win-identity-gates"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+
+  # The identity a session writes into the lock is read back by gates spread
+  # across several scripts - startup-completion recording and its clear/compact
+  # validation, the deferred network sweeps, and the Stop auto-arm. Each one
+  # asks only "is this value a usable identity", and each answered that with its
+  # own numeric test, so introducing a second identity shape made every one of
+  # them silently read a valid holder as malformed. The visible cost was a
+  # completion record that was never written, which reads as "startup never
+  # finished" and repeats the whole sequence on every clear or compact. One
+  # predicate owns the question so a third shape can never split them again.
+  identity=$(FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+    || fail "fixture is vacuous: no identity was published to gate on"
+  lib_eval "$fakebin" "fm_session_pid_valid '$identity'" \
+    || fail "the identity '$identity' this session publishes is rejected by the gates that read it back"
+
+  # A local pid stays equally valid: the Windows shape is additional, not a
+  # replacement, and the same predicate serves both platforms.
+  lib_eval "$fakebin" 'fm_session_pid_valid 700' \
+    || fail "an ordinary local pid was rejected as an invalid lock identity"
+
+  # Still fail closed on the shapes a torn or hand-edited lock produces, and on
+  # a bare tag carrying no pid at all.
+  for bad in '' 'win:' 'win:abc' 'win:7abc' 'win:7 x' 'win:-1' 'abc' '70 0' '-1'; do
+    if lib_eval "$fakebin" "fm_session_pid_valid '$bad'"; then
+      fail "the malformed lock value '$bad' was accepted as a usable identity"
+    fi
+  done
+  pass "session-lock: a published identity is accepted by every gate that reads the lock"
+}
+
+test_windows_tagged_holder_is_a_live_foreign_owner() {
+  local dir fakebin table got
+  dir="$TMP_ROOT/win-foreign-owner"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+  printf 'win:7204\n' > "$dir/state/.lock"
+  # A second live session, 7300, reads the home held by the live session 7204.
+  table="$WIN_TABLE
+  4201600       0       0       7300  ?              0 22:30:00 C:\Users\u\.local\bin\claude.exe"
+
+  got=$(FM_TEST_WIN_TABLE="$table" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7300 foreign_owner "$fakebin" "$dir/state") \
+    || fail "a live tagged lock holder was not seen as a foreign owner by a second session"
+  [ "$got" = 'win:7204' ] || fail "expected foreign owner win:7204, got '$got'"
+  if FM_TEST_WIN_TABLE="$table" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 foreign_owner "$fakebin" "$dir/state" >/dev/null; then
+    fail "the tagged lock holder read its own lock as foreign"
+  fi
+
+  got=$(FM_TEST_WIN_TABLE="$table" lib_eval "$fakebin" \
+    "fm_session_lock_inspect '$dir/state'; printf '%s %s %s' \"\$FM_LOCK_INSPECT_STATE\" \"\$FM_LOCK_INSPECT_PID\" \"\$FM_LOCK_INSPECT_LIVE_HARNESS\"")
+  [ "$got" = 'held win:7204 true' ] || fail "a live tagged holder was not inspected as held: '$got'"
+
+  # A holder that is not a harness, or whose table cannot be read, is never a
+  # live foreign owner. Inspection then matches the local-pid contract: a holder
+  # absent from a readable table is stale, a live non-harness is unknown with no
+  # live harness, and an unreadable table stays fully unknown.
+  for gone in 9999 4321; do
+    printf 'win:%s\n' "$gone" > "$dir/state/.lock"
+    if FM_TEST_WIN_TABLE="$table" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7300 foreign_owner "$fakebin" "$dir/state" >/dev/null; then
+      fail "an unverifiable tagged holder win:$gone was reported as a live foreign owner"
+    fi
+  done
+  printf 'win:9999\n' > "$dir/state/.lock"
+  got=$(FM_TEST_WIN_TABLE="$table" lib_eval "$fakebin" \
+    "fm_session_lock_inspect '$dir/state'; printf '%s %s' \"\$FM_LOCK_INSPECT_STATE\" \"\$FM_LOCK_INSPECT_LIVE_HARNESS\"")
+  [ "$got" = 'stale false' ] || fail "a tagged holder absent from the Windows table was classified as '$got', not stale"
+  printf 'win:4321\n' > "$dir/state/.lock"
+  got=$(FM_TEST_WIN_TABLE="$table" lib_eval "$fakebin" \
+    "fm_session_lock_inspect '$dir/state'; printf '%s %s' \"\$FM_LOCK_INSPECT_STATE\" \"\$FM_LOCK_INSPECT_LIVE_HARNESS\"")
+  [ "$got" = 'unknown false' ] || fail "a live non-harness tagged holder was classified as '$got'"
+  printf 'win:9999\n' > "$dir/state/.lock"
+  got=$(FM_TEST_WIN_PS_FAIL=1 FM_TEST_WIN_TABLE="$table" lib_eval "$fakebin" \
+    "fm_session_lock_inspect '$dir/state'; printf '%s %s' \"\$FM_LOCK_INSPECT_STATE\" \"\$FM_LOCK_INSPECT_LIVE_HARNESS\"")
+  [ "$got" = 'unknown unknown' ] || fail "a tagged holder behind an unreadable Windows table was classified as '$got'"
+  pass "session-lock: a live tagged lock holder is a live foreign owner to a second Windows session"
+}
+
+test_windows_tagged_lock_acquisition_uses_the_shared_owner_verdict() {
+  local dir fakebin home current_row live_table dead_table reused_table out status record
+  dir="$TMP_ROOT/win-lock-acquire"
+  fakebin=$(cygwin_fakebin "$dir")
+  home="$dir/home"
+  mkdir -p "$home/state" "$home/endpoints" "$home/bin" "$home/config"
+  git init -q "$home"
+  git -C "$home" commit -q --allow-empty -m fixture
+  : > "$home/AGENTS.md"
+  : > "$home/state/task.meta"
+  current_row='  4201600       0       0       7300  ?              0 22:30:00 C:\Users\u\.local\bin\claude.exe'
+  live_table="$WIN_TABLE
+$current_row"
+  dead_table=$current_row
+  reused_table="  4201508       0       0       7204  ?              0 22:24:48 C:\\Windows\\explorer.exe
+$current_row"
+
+  attempt_lock() {  # <caller-pid> <session-id> <windows-table> <table-fails> <local-ppid>
+    local caller_pid=$1 caller_session=$2 table=$3 table_fails=$4 local_ppid=$5
+    local -a assignments=()
+    assignments+=("PATH=$fakebin:$PATH" "FM_HOME=$home" "FM_TEST_WIN_TABLE=$table")
+    [ -z "$local_ppid" ] || assignments+=("FM_TEST_CYG_PPID=$local_ppid")
+    [ -z "$caller_pid" ] || assignments+=("CLAUDE_PID=$caller_pid" "CLAUDE_CODE_SESSION_ID=$caller_session")
+    [ "$table_fails" != 1 ] || assignments+=("FM_TEST_WIN_PS_FAIL=1")
+    env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID -u FM_TEST_WIN_PS_FAIL -u FM_TEST_CYG_PPID \
+      "${assignments[@]}" "$ROOT/bin/fm-lock.sh"
+  }
+  attempt_hook() {  # <script-name> <payload>
+    local script=$1 payload=$2
+    printf '%s' "$payload" | env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID \
+      -u FM_TEST_WIN_PS_FAIL -u FM_TEST_CYG_PPID -u PI_CODING_AGENT -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
+      PATH="$fakebin:$PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
+      FM_TEST_WIN_TABLE="$live_table" CLAUDE_PID=7300 CLAUDE_CODE_SESSION_ID=S2 \
+      "$ROOT/bin/$script"
+  }
+
+  printf 'win:7204\n' > "$home/state/.lock"
+  printf 'S1\n' > "$home/state/.lock-session"
+  if out=$(attempt_lock 7300 S2 "$live_table" 0 '' 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 1 ] || fail "fm-lock.sh acquired a live tagged harness lock: $out"
+  case "$out" in *'another live firstmate session holds the lock'*) ;; *) fail "live tagged owner refusal was not reported: $out" ;; esac
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "a live tagged owner lock was replaced"
+
+  if out=$(attempt_hook fm-claude-stop-autoarm.sh '' 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 0 ] || fail "Stop recovery did not stand down for a live tagged owner: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "Stop recovery replaced a live tagged owner lock"
+  if out=$(attempt_hook fm-turnend-guard-cursor.sh '{"loop_count":0,"session_id":"S2"}' 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 0 ] || fail "turn-end recovery did not stand down for a live tagged owner: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "turn-end recovery replaced a live tagged owner lock"
+
+  printf 'win:7204\n' > "$home/state/.lock"
+  printf 'S1\n' > "$home/state/.lock-session"
+  if out=$(attempt_lock '' '' "$live_table" 1 700 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 1 ] || fail "fm-lock.sh acquired through an unreadable Windows process table: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "an unreadable Windows table allowed the tagged owner lock to be replaced"
+
+  printf 'win:7204\n' > "$home/state/.lock"
+  printf 'S1\n' > "$home/state/.lock-session"
+  if out=$(attempt_lock 7300 S2 "$dead_table" 0 '' 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 0 ] || fail "fm-lock.sh refused a tagged owner absent from the Windows table: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7300' ] || fail "a dead tagged owner was not replaced by the current session"
+
+  printf 'win:7204\n' > "$home/state/.lock"
+  printf 'S1\n' > "$home/state/.lock-session"
+  if out=$(attempt_lock 7300 S2 "$reused_table" 0 '' 2>&1); then status=0; else status=$?; fi
+  [ "$status" -eq 0 ] || fail "fm-lock.sh refused a reused tagged pid naming a non-harness: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7300' ] || fail "a reused non-harness pid was not reclaimed"
+
+  for record in '' '   ' not-a-pid 0 00 000 0000 win: win:7abc; do
+    printf '%s\n' "$record" > "$home/state/.lock"
+    printf 'S1\n' > "$home/state/.lock-session"
+    if out=$(attempt_lock 7300 S2 "$dead_table" 0 '' 2>&1); then status=0; else status=$?; fi
+    [ "$status" -eq 0 ] || fail "fm-lock.sh refused non-owner record '$record': $out"
+    [ "$(cat "$home/state/.lock")" = 'win:7300' ] || fail "non-owner record '$record' was not replaced"
+  done
+  pass "session-lock: fm-lock.sh protects valid tagged owners and reclaims dead or malformed records"
+}
+
+test_windows_published_pid_needs_its_claude_session_id() {
+  local dir fakebin got
+  dir="$TMP_ROOT/win-session-id"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+
+  # CLAUDE_PID is inherited by every process a Claude pane starts, so on its
+  # own it names a live Claude without proving this process belongs to it.
+  if FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_harness_ancestry_pid' >/dev/null; then
+    fail "a published Claude pid without its session id was bound as this session's harness"
+  fi
+  got=$(FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_session_lock_trusted_session_id') \
+    || fail "the session id published with a confirmed Windows Claude pid was not trusted"
+  [ "$got" = S1 ] || fail "expected the trusted session id S1, got '$got'"
+  got=$(FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" 'fm_session_lock_anchor_pid') \
+    || fail "no anchor pid was resolved for a Windows session with its id"
+  [ "$got" = 'win:7204' ] || fail "a trusted Windows session anchored '$got', expected the tagged pid win:7204"
+  pass "session-lock: a published Windows Claude pid is accepted only with its session id"
+}
+
+test_windows_clear_rekeys_the_lock_under_the_same_pid() {
+  local dir fakebin home out
+  dir="$TMP_ROOT/win-clear-rekey"
+  fakebin=$(cygwin_fakebin "$dir")
+  home="$dir/home"
+  mkdir -p "$home/state"
+
+  win_lock() {  # <session-id>
+    env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID PATH="$fakebin:$PATH" \
+      FM_TEST_WIN_TABLE="$WIN_TABLE" FM_HOME="$home" \
+      CLAUDE_PID=7204 CLAUDE_CODE_SESSION_ID="$1" "$ROOT/bin/fm-lock.sh" 2>&1
+  }
+  out=$(win_lock S1) || fail "the Windows session could not acquire its lock: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "the lock names '$(cat "$home/state/.lock")', not win:7204"
+  [ "$(cat "$home/state/.lock-session" 2>/dev/null)" = S1 ] \
+    || fail "the Windows session did not record its session id beside the lock"
+
+  # /clear keeps the Claude process, so CLAUDE_PID stays while the session id
+  # changes. As on POSIX the session keeps its lock and the sidecar is re-keyed.
+  out=$(win_lock S2) || fail "the Windows session was refused its own lock after /clear: $out"
+  [ "$(cat "$home/state/.lock")" = 'win:7204' ] || fail "the /clear re-key rewrote the lock to '$(cat "$home/state/.lock")'"
+  [ "$(cat "$home/state/.lock-session")" = S2 ] || fail "the /clear re-key did not record the new session id"
+  FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=7204 owned "$fakebin" "$home/state" \
+    || fail "the Windows session did not own its lock after /clear"
+  if FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=7204 foreign_owner "$fakebin" "$home/state" >/dev/null; then
+    fail "the Windows session read its own lock as foreign after /clear"
+  fi
+  pass "session-lock: a Windows /clear keeps the lock and re-keys its session id"
+}
+
+test_tagged_lock_is_inert_off_windows() {
+  local dir fakebin state got value
+  dir="$TMP_ROOT/win-tag-off-windows"
   fakebin=$(fm_fakebin "$dir")
+  cat > "$fakebin/uname" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' Linux
+SH
+  # Answers ps -W as if a live Windows harness held the lock, so only the
+  # platform gate can keep the tag from being honored.
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' '      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND'
+printf '%s\n' '  4201508       0       0       7204  ?              0 22:24:48 C:\Users\u\.local\bin\claude.exe'
+SH
+  chmod +x "$fakebin/uname" "$fakebin/ps"
   state="$dir/state"
   mkdir -p "$state"
-  write_background_session_ps "$fakebin"
-  printf '700\n' > "$state/.lock"
-  FM_TEST_DAEMON_PRESENT=1 FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=710 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'" \
-    || fail "a trusted session whose line 1 names its front-end did not need a re-anchor"
-  if FM_TEST_DAEMON_PRESENT=1 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'"; then
-    fail "a session with no trusted id was asked to re-anchor"
+  printf 'win:7204\n' > "$state/.lock"
+
+  for value in 'win:7204' 'win:7abc'; do
+    if lib_eval "$fakebin" "fm_session_pid_valid '$value'"; then
+      fail "the Windows-tagged value '$value' was accepted off Windows"
+    fi
+  done
+  if FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=7204 lib_eval "$fakebin" "fm_session_lock_owned_by_self '$state'"; then
+    fail "a Windows-tagged lock was owned off Windows"
   fi
-  printf '710\n' > "$state/.lock"
-  if FM_TEST_DAEMON_PRESENT=1 FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=710 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'"; then
-    fail "a line 1 already on the model loop was asked to re-anchor"
+  if foreign_owner "$fakebin" "$state" >/dev/null; then
+    fail "a Windows-tagged lock was reported as a live foreign owner off Windows"
   fi
-  pass "session-lock: only a trusted session whose line 1 is off its model loop needs a re-anchor"
+  got=$(lib_eval "$fakebin" "fm_session_lock_inspect '$state'; printf '%s' \"\$FM_LOCK_INSPECT_STATE\"")
+  [ "$got" = unknown ] || fail "a Windows-tagged lock off Windows was classified as '$got', not unknown"
+  pass "session-lock: a Windows-tagged lock stays inert off Windows"
+}
+
+test_windows_task_lease_follows_a_tagged_lock_holder() {
+  local dir fakebin home out status table
+  local -x PI_CODING_AGENT=true
+  dir="$TMP_ROOT/win-lease"
+  fakebin=$(cygwin_fakebin "$dir")
+  home="$dir/home"
+  mkdir -p "$home/state"
+  printf 'win:7204\n' > "$home/state/.lock"
+
+  # The supervising actor's lease names the tagged session that holds the lock,
+  # so it stays live while that session does and the other actor is refused.
+  env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID -u FM_LEASE_HOLDER_PID PATH="$fakebin:$PATH" \
+    FM_TEST_WIN_TABLE="$WIN_TABLE" FM_HOME="$home" FM_SUPERVISION_ACTOR=branch \
+    "$ROOT/bin/fm-lease.sh" claim task-1 --actor branch || fail "branch lease claim failed under a tagged lock"
+  out=$(cut -f2 "$home/state/.lease-task-1")
+  [ "$out" = 'win:7204' ] || fail "the lease recorded holder '$out', not the tagged lock holder win:7204"
+  out=$(env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID -u FM_LEASE_HOLDER_PID PATH="$fakebin:$PATH" \
+    FM_TEST_WIN_TABLE="$WIN_TABLE" FM_HOME="$home" FM_SUPERVISION_ACTOR=main \
+    "$ROOT/bin/fm-lease.sh" claim task-1 2>&1)
+  status=$?
+  [ "$status" -eq 6 ] || fail "the other actor's claim over a live tagged lease exited $status, not 6: $out"
+
+  # Once the tagged holder is gone from the Windows table, the lease is stale.
+  env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID -u FM_LEASE_HOLDER_PID PATH="$fakebin:$PATH" \
+    FM_TEST_WIN_TABLE='' FM_HOME="$home" FM_SUPERVISION_ACTOR=main \
+    "$ROOT/bin/fm-lease.sh" claim task-1 || fail "a lease whose tagged holder exited still blocked the other actor"
+
+  # A caller-supplied tagged holder naming a live harness is taken whole ahead
+  # of the lock holder, never as its digits; a dead one falls back to the lock.
+  table="$WIN_TABLE
+  4201600       0       0       7300  ?              0 22:24:48 C:\Users\u\.local\bin\claude.exe"
+  rm -f "$home/state/.lease-task-1"
+  env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID PATH="$fakebin:$PATH" \
+    FM_TEST_WIN_TABLE="$table" FM_HOME="$home" FM_SUPERVISION_ACTOR=branch \
+    FM_LEASE_HOLDER_PID=win:7300 \
+    "$ROOT/bin/fm-lease.sh" claim task-1 --actor branch || fail "branch lease claim failed with a tagged FM_LEASE_HOLDER_PID"
+  out=$(cut -f2 "$home/state/.lease-task-1")
+  [ "$out" = 'win:7300' ] || fail "a caller-supplied tagged holder was recorded as '$out', not win:7300"
+  rm -f "$home/state/.lease-task-1"
+  env -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID PATH="$fakebin:$PATH" \
+    FM_TEST_WIN_TABLE="$WIN_TABLE" FM_HOME="$home" FM_SUPERVISION_ACTOR=branch \
+    FM_LEASE_HOLDER_PID=win:7300 \
+    "$ROOT/bin/fm-lease.sh" claim task-1 --actor branch || fail "branch lease claim failed with a dead tagged FM_LEASE_HOLDER_PID"
+  out=$(cut -f2 "$home/state/.lease-task-1")
+  [ "$out" = 'win:7204' ] || fail "a dead caller-supplied tagged holder was recorded as '$out', not the lock holder win:7204"
+  pass "session-lock: a task lease follows a live tagged lock holder and goes stale when it exits"
+}
+
+test_cygwin_ps_without_o_still_resolves_a_local_harness() {
+  local dir fakebin got
+  dir="$TMP_ROOT/cygwin-local"
+  fakebin=$(cygwin_fakebin "$dir")
+  mkdir -p "$dir/state"
+
+  # An MSYS-native harness lives in the same process table as this shell, so it
+  # must resolve through the ordinary walk and stay an untagged pid. This is
+  # what proves the walk survives a ps with no -o option at all.
+  got=$(FM_TEST_CYG_PPID=700 FM_TEST_WIN_TABLE="$WIN_TABLE" FM_TEST_CLAUDE_PID=7204 \
+    lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+    || fail "a harness in the local process table was not resolved when ps rejected -o"
+  [ "$got" = 700 ] || fail "expected the untagged local harness pid 700, got '$got'"
+  pass "session-lock: a harness in the local process table resolves untagged when ps has no -o option"
 }
 
 # --- end-to-end layer: the real Stop auto-arm in real process trees ----------
@@ -598,10 +881,19 @@ install_autoarm_scripts() {
   cp "$ROOT/bin/fm-wake-lib.sh" "$dir/bin/fm-wake-lib.sh"
   cp "$ROOT/bin/fm-path-lib.sh" "$dir/bin/fm-path-lib.sh"
   cp "$ROOT/bin/fm-session-lock-lib.sh" "$dir/bin/fm-session-lock-lib.sh"
+  cp "$ROOT/bin/fm-omp-process-lib.sh" "$dir/bin/fm-omp-process-lib.sh"
   cp "$ROOT/bin/fm-cursor-lib.sh" "$dir/bin/fm-cursor-lib.sh"
+  # Launch probe sibling of fm-cursor-lib.sh; keep it next to the copy so a
+  # fixture that ever verifies an executable does not source a missing file.
+  cp "$ROOT/bin/fm-timeout-lib.sh" "$dir/bin/fm-timeout-lib.sh"
   cp "$ROOT/bin/fm-hook-host-lib.sh" "$dir/bin/fm-hook-host-lib.sh"
   cp "$ROOT/bin/fm-lock.sh" "$dir/bin/fm-lock.sh"
+  cp "$ROOT/bin/fm-supervision-engine-lib.sh" "$dir/bin/fm-supervision-engine-lib.sh"
   chmod +x "$dir/bin/fm-claude-stop-autoarm.sh" "$dir/bin/fm-lock.sh"
+  # The fixture arm written here stands in for the watcher arm, so the home opts out
+  # of the supervision host a Claude home otherwise runs by default.
+  mkdir -p "$dir/config"
+  : > "$dir/config/supervision-host-off"
   cat > "$dir/bin/fm-watch-arm.sh" <<'SH'
 #!/usr/bin/env bash
 echo "$$" >> "$FM_HOME/state/arm-ran"
@@ -857,222 +1149,47 @@ arm_count() {  # <dir>
   wc -l < "$1/state/arm-ran" | tr -d ' '
 }
 
-# Owned by the spare's session: the hook arms and rewakes, the guard never takes
-# the foreign-owner exit, the lock confirms, line 1 is <expected-lock-pid>, and
-# the sidecar names <expected-session>. An owned actionable close records two
-# arm invocations - the foreground arm plus the handling successor the hook
-# starts before the rewake - so the cumulative <expected-arms> grows by two for
-# every owned phase.
-expect_phase_owned() {  # <dir> <n> <expected-arms> <expected-lock-pid> <expected-session> <label>
-  local dir=$1 n=$2 arms=$3 lock_pid=$4 session=$5 label=$6
+# The recycled chain must still be treated as the owner: arm, no diagnostic,
+# lock accepted, line 1 naming <expected-lock-pid>, and the sidecar either
+# byte-identical to the one the owner wrote or, when <expected-session-id> is
+# given, re-keyed to that id. An owned actionable close records two arm
+# invocations - the foreground arm plus the handling successor the hook starts
+# before the rewake - so the cumulative <expected-arms> grows by two for every
+# owned phase.
+expect_phase_owned() {  # <dir> <n> <expected-arms> <expected-lock-pid> <label> [<expected-session-id>]
+  local dir=$1 n=$2 arms=$3 lock_pid=$4 label=$5 session_id=${6:-}
   expect_code 2 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not rewake"
   [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: expected $arms arm(s), got $(arm_count "$dir")"
   [ "$(epoch_outcome "$dir")" = rewake ] || fail "$label: no rewake claim was recorded, got: $(epoch_outcome "$dir")"
-  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: the turn-end guard did not allow the stop: $(cat "$dir/state/phase-$n/guard.out")"
-  if grep -q 'ANOTHER LIVE SESSION' "$dir/state/phase-$n/guard.out"; then
+  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: the turn-end guard did not allow the stop"
+  if grep -q 'OWNED BY ANOTHER LIVE SESSION' "$dir/state/phase-$n/guard.out"; then
     fail "$label: the turn-end guard took the foreign-owner exit: $(cat "$dir/state/phase-$n/guard.out")"
   fi
   expect_code 0 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh refused the session's own lock: $(cat "$dir/state/phase-$n/lock.out")"
-  grep -q "lock acquired: harness pid $lock_pid" "$dir/state/phase-$n/lock.out" \
-    || fail "$label: fm-lock.sh did not report lock acquired on $lock_pid: $(cat "$dir/state/phase-$n/lock.out")"
   [ "$(phase_value "$dir" "$n" lock-after)" = "$lock_pid" ] \
     || fail "$label: lock line 1 is $(phase_value "$dir" "$n" lock-after), expected $lock_pid"
-  [ "$(phase_value "$dir" "$n" session-after)" = "$session" ] \
-    || fail "$label: the sidecar names $(phase_value "$dir" "$n" session-after), expected $session"
+  if [ -n "$session_id" ]; then
+    [ "$(phase_value "$dir" "$n" session-after)" = "$session_id" ] \
+      || fail "$label: the session sidecar names $(phase_value "$dir" "$n" session-after), expected $session_id"
+  else
+    cmp -s "$dir/state/phase-$n/session-after" "$dir/sidecar-initial" \
+      || fail "$label: the session sidecar is not byte-identical to the one the owner wrote"
+  fi
 }
 
-# Not the owner: no arm, the lock refusal naming both the owner pid and its
-# recorded id, and line 1 untouched. <guard-rc> 2 is the once-per-outage
-# supervision-down notice (the fixture's beacon is past grace), which must name
-# the owner and the unblock; 0 is every later Stop of that outage, ending safely
-# with the same facts as a status message.
-expect_phase_foreign() {  # <dir> <n> <expected-arms> <owner-pid> <owner-session> <guard-rc> <label>
-  local dir=$1 n=$2 arms=$3 owner=$4 session=$5 guard_rc=$6 label=$7 out
-  out="$dir/state/phase-$n/guard.out"
+# Not the owner: no arm, the guard's foreign-owner diagnostic naming the live
+# owner, and the lock refusal naming both the owner pid and its recorded id.
+expect_phase_foreign() {  # <dir> <n> <expected-arms> <owner-pid> <label>
+  local dir=$1 n=$2 arms=$3 owner=$4 label=$5
   expect_code 0 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not stand down"
   [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: a non-owner armed: $(arm_count "$dir") arm(s), expected $arms"
-  expect_code "$guard_rc" "$(phase_value "$dir" "$n" guard.rc)" "$label: unexpected guard exit: $(cat "$out")"
-  if [ "$guard_rc" = 2 ]; then
-    grep -q 'SUPERVISION IS DOWN AND ANOTHER LIVE SESSION HOLDS THIS HOME' "$out" \
-      || fail "$label: the first Stop of the outage did not raise the captain notice: $(cat "$out")"
-    grep -q "live pid $owner, session $session holds the session lock" "$out" \
-      || fail "$label: the notice did not name the owner: $(cat "$out")"
-  else
-    grep -q "OWNED BY ANOTHER LIVE SESSION.*lock owner pid $owner, session $session" "$out" \
-      || fail "$label: the guard did not report the live owner $owner: $(cat "$out")"
-  fi
-  grep -q "Unblock: if pid $owner is an idle or abandoned firstmate session.*kill -TERM $owner.*bin/fm-session-start.sh" "$out" \
-    || fail "$label: the guard did not name the exact unblock: $(cat "$out")"
+  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: a non-owner Stop did not end safely"
+  grep -q "OWNED BY ANOTHER LIVE SESSION.*lock owner pid $owner" "$dir/state/phase-$n/guard.out" \
+    || fail "$label: the guard did not report the live owner $owner: $(cat "$dir/state/phase-$n/guard.out")"
   expect_code 1 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh accepted a lock this session does not own"
-  grep -q "another live firstmate session holds the lock (pid $owner, session $session)" "$dir/state/phase-$n/lock.out" \
+  grep -q "another live firstmate session holds the lock (pid $owner, session S1)" "$dir/state/phase-$n/lock.out" \
     || fail "$label: the refusal did not name the owner pid and recorded session: $(cat "$dir/state/phase-$n/lock.out")"
   [ "$(phase_value "$dir" "$n" lock-after)" = "$owner" ] || fail "$label: a non-owner rewrote the lock"
-}
-
-# Claude Code's per-process session registry record (fm_session_lock_owner_reclaimable).
-write_registry_record() {  # <dir> <pid> <session-id>
-  mkdir -p "$1/claude-config/sessions"
-  printf '{"pid":%s,"sessionId":"%s","kind":"interactive","status":"idle"}\n' "$2" "$3" \
-    > "$1/claude-config/sessions/$2.json"
-}
-
-# Start the orphaned front-end -> daemon -> pty-host -> bg-spare tree and wait
-# until the front-end holds the lock under S1. Sets FIXTURE_FRONTEND,
-# FIXTURE_DAEMON, FIXTURE_PTYHOST, and FIXTURE_SPARE.
-start_background_fixture() {  # <dir>
-  local dir=$1
-  env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
-    FM_HOME="$dir" FM_FIXTURE_CLAUDE="$NAMED_CLAUDE" FM_POLL=1 FM_HEARTBEAT=999999 \
-    FM_CLAUDE_AUTOARM_SYNC_WAIT_MS=0 CLAUDE_CONFIG_DIR="$dir/claude-config" \
-    bash -c '"$0" "$1" &' "$NAMED_CLAUDE" "$dir/frontend.sh"
-  wait_for_file "$dir/state/frontend-lock.rc" "the front-end's lock result"
-  wait_for_file "$dir/state/spare-pid" "the bg-spare"
-  FIXTURE_FRONTEND=$(tr -d '[:space:]' < "$dir/state/frontend-pid")
-  FIXTURE_DAEMON=$(tr -d '[:space:]' < "$dir/state/daemon-pid")
-  FIXTURE_PTYHOST=$(tr -d '[:space:]' < "$dir/state/ptyhost-pid")
-  FIXTURE_SPARE=$(tr -d '[:space:]' < "$dir/state/spare-pid")
-  BG_FIXTURE_PIDS+=("$FIXTURE_FRONTEND" "$FIXTURE_DAEMON" "$FIXTURE_PTYHOST" "$FIXTURE_SPARE")
-  expect_code 0 "$(tr -d '[:space:]' < "$dir/state/frontend-lock.rc")" "the front-end could not acquire the lock: $(cat "$dir/state/frontend-lock.out")"
-  [ "$(tr -d '[:space:]' < "$dir/state/.lock")" = "$FIXTURE_FRONTEND" ] \
-    || fail "the front-end's lock names $(cat "$dir/state/.lock"), expected its own pid $FIXTURE_FRONTEND"
-  [ "$(tr -d '[:space:]' < "$dir/state/.lock-session")" = S1 ] \
-    || fail "the front-end did not record its trusted session id beside the lock"
-  [ "$FIXTURE_SPARE" != "$FIXTURE_PTYHOST" ] || fail "fixture collapsed the spare into the pty-host"
-}
-
-# Recycle the bridge: the daemon ends, the pty-host is reparented to init, and
-# the front-end that holds the lock stays alive.
-recycle_background_daemon() {
-  local i=0
-  kill -TERM "$FIXTURE_DAEMON"
-  while [ "$i" -lt 200 ] && { kill -0 "$FIXTURE_DAEMON" 2>/dev/null || [ "$(ps -o ppid= -p "$FIXTURE_PTYHOST" 2>/dev/null | tr -d ' ')" != 1 ]; }; do
-    sleep 0.05
-    i=$((i + 1))
-  done
-  [ "$(ps -o ppid= -p "$FIXTURE_PTYHOST" 2>/dev/null | tr -d ' ')" = 1 ] || fail "the pty-host was not reparented to init after the daemon ended"
-  kill -0 "$FIXTURE_FRONTEND" 2>/dev/null || fail "the front-end died with the daemon, so the recycled case cannot be exercised"
-}
-
-lock_names_pid() {  # <state> <pid>
-  # shellcheck disable=SC2016 # expanded by the child shell
-  bash -c '. "$1" && fm_session_lock_names_pid "$2" "$3"' _ "$LIB" "$1" "$2"
-}
-
-# The 2026-10-09 stall, end to end: a front-end starts a background session
-# (forks), a daemon restart breaks the ancestry from the session's hooks to the
-# front-end, and a /clear re-keys the session id. The first confirmation in the
-# background session must already have moved line 1 onto its model-loop pid, so
-# the re-keyed session still owns the lock through ancestry and fm-lock.sh
-# prints "lock acquired" instead of the live-owner refusal.
-test_e2e_background_session_survives_rekey_after_recycle() {
-  local dir state frontend spare out
-  dir="$TMP_ROOT/e2e-background-rekey"
-  state="$dir/state"
-  make_background_session_home "$dir"
-  start_background_fixture "$dir"
-  frontend=$FIXTURE_FRONTEND
-  spare=$FIXTURE_SPARE
-
-  # Phase 1: the healthy chain under the forked session's own id. Its Stop hook
-  # and lock confirmation re-anchor line 1 from the front-end onto the spare,
-  # recording the move so earlier readers still recognize the session.
-  fire_phase "$dir" 1 'export CLAUDE_CODE_SESSION_ID=S1; export CLAUDE_PID=$$'
-  grep -qx "$frontend" "$dir/state/phase-1/ancestry" || fail "the healthy chain did not reach the front-end"
-  expect_phase_owned "$dir" 1 2 "$spare" S1 "healthy chain, forked session"
-  [ "$(cat "$state/.lock-reanchor" 2>/dev/null)" = "$frontend $spare" ] \
-    || fail "the re-anchor was not recorded as '$frontend $spare': $(cat "$state/.lock-reanchor" 2>/dev/null)"
-  lock_names_pid "$state" "$frontend" \
-    || fail "a reader that captured the front-end pid no longer recognizes the re-anchored session"
-  lock_names_pid "$state" "$spare" \
-    || fail "the re-anchored line 1 is not recognized as itself"
-  if lock_names_pid "$state" 1; then
-    fail "an unrelated pid was recognized as the lock's session"
-  fi
-
-  # Break the ancestry, then re-key the session as /clear does.
-  recycle_background_daemon
-  fire_phase "$dir" 2 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  if grep -qx "$frontend" "$dir/state/phase-2/ancestry"; then
-    fail "the recycled chain still reached the front-end, so this phase proves nothing"
-  fi
-  grep -qx "$spare" "$dir/state/phase-2/ancestry" || fail "the hook's ancestry lost its own spare"
-  expect_phase_owned "$dir" 2 4 "$spare" S2 "recycled chain, re-keyed session"
-
-  # Any session outside the spare's run - here one still carrying the old id -
-  # is refused, naming the live model loop and the re-keyed id.
-  out=$(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID FM_HOME="$dir" CLAUDE_CONFIG_DIR="$dir/claude-config" \
-    "$NAMED_CLAUDE" -c 'CLAUDE_CODE_SESSION_ID=S1 CLAUDE_PID=$$ "$FM_HOME/bin/fm-lock.sh"; exit $?' 2>&1) \
-    && fail "an outside session with the pre-clear id took the re-keyed lock: $out"
-  printf '%s\n' "$out" | grep -q "another live firstmate session holds the lock (pid $spare, session S2)" \
-    || fail "the outside session's refusal did not name the re-keyed owner: $out"
-
-  # The front-end exits: nothing changes for the session that owns the lock.
-  : > "$state/stop-frontend"
-  fire_phase "$dir" 3 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  expect_phase_owned "$dir" 3 6 "$spare" S2 "front-end gone, re-keyed session"
-
-  : > "$state/stop-spare"
-  pass "session-lock e2e: a forked background session re-anchors its lock and still acquires it after a recycled chain and a /clear re-key"
-}
-
-# The same stall from a lock written before re-anchoring existed: line 1 still
-# names the idle front-end when the daemon restart and the /clear arrive. The
-# re-keyed session is refused until Claude's own session registry proves the
-# front-end runs no conversation and nothing runs the recorded one; then the Stop hook
-# reclaims the lock and supervision resumes without anyone ending the front-end.
-test_e2e_idle_frontend_lock_is_reclaimed_after_rekey() {
-  local dir state frontend spare
-  dir="$TMP_ROOT/e2e-background-reclaim"
-  state="$dir/state"
-  make_background_session_home "$dir"
-  start_background_fixture "$dir"
-  frontend=$FIXTURE_FRONTEND
-  spare=$FIXTURE_SPARE
-  recycle_background_daemon
-
-  # Phase 1: no registry at all - uncertainty keeps the live owner foreign, and
-  # the first Stop of the outage tells the captain how to unblock.
-  fire_phase "$dir" 1 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  grep -qx "$frontend" "$dir/state/phase-1/ancestry" && fail "the recycled chain still reached the front-end"
-  expect_phase_foreign "$dir" 1 0 "$frontend" S1 2 "no registry"
-
-  # Phase 2: the registry says the front-end still runs the recorded
-  # conversation, so it keeps the lock; the outage notice does not repeat.
-  write_registry_record "$dir" "$frontend" S1
-  write_registry_record "$dir" "$spare" S2
-  fire_phase "$dir" 2 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  expect_phase_foreign "$dir" 2 0 "$frontend" S1 0 "front-end still runs the recorded session"
-
-  # Phase 3: another live process still runs the recorded conversation.
-  write_registry_record "$dir" "$frontend" ""
-  write_registry_record "$dir" "$FIXTURE_PTYHOST" S1
-  fire_phase "$dir" 3 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  expect_phase_foreign "$dir" 3 0 "$frontend" S1 0 "recorded session live elsewhere"
-  rm -f "$dir/claude-config/sessions/$FIXTURE_PTYHOST.json"
-
-  # Phase 4: this session's own record has not caught up with its re-key yet.
-  write_registry_record "$dir" "$spare" S1
-  fire_phase "$dir" 4 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  expect_phase_foreign "$dir" 4 0 "$frontend" S1 0 "own record not yet re-keyed"
-
-  # Phase 5: the front-end's record names a different conversation, as a
-  # healthy owner's does between its own /clear and its SessionStart re-key.
-  write_registry_record "$dir" "$spare" S2
-  write_registry_record "$dir" "$frontend" S3
-  fire_phase "$dir" 5 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  expect_phase_foreign "$dir" 5 0 "$frontend" S1 0 "owner record names another conversation"
-
-  # Phase 6: the front-end runs no conversation and no live process runs S1,
-  # so the front-end holds nothing; the hook reclaims and supervises.
-  write_registry_record "$dir" "$frontend" ""
-  fire_phase "$dir" 6 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
-  kill -0 "$frontend" 2>/dev/null || fail "the front-end exited, so the reclaim was not of a live owner"
-  expect_phase_owned "$dir" 6 2 "$spare" S2 "idle front-end reclaimed"
-  [ ! -e "$state/.lock-reanchor" ] || fail "a takeover left a stale re-anchor record: $(cat "$state/.lock-reanchor")"
-
-  : > "$state/stop-frontend"
-  : > "$state/stop-spare"
-  pass "session-lock e2e: a live front-end that runs no conversation is reclaimed after a re-key, and nothing weaker is"
 }
 
 # A same-session confirmation must refresh a /clear re-key even while another
@@ -1364,23 +1481,593 @@ test_verified_reclaim_keeps_new_sidecar() {
   pass "session-lock: a verified reclaim keeps the new sidecar beside the new pid"
 }
 
+# A re-anchor moves leases recorded against the old live line 1 onto the new
+# anchor, so the other supervision actor still cannot claim a held task.
+test_reanchor_keeps_task_leases_live() {
+  local dir front_pid model_pid lease_rc
+  dir="$TMP_ROOT/reanchor-leases"
+  mkdir -p "$dir/state"
+  "$NAMED_CLAUDE" -c '
+    printf "%s\n" "$$" > "$0/state/front-pid"
+    while [ ! -e "$0/state/stop" ] && [ "$SECONDS" -lt "${FM_TEST_STUB_MAX_BLOCK_SECONDS:-120}" ]; do sleep 0.05; done
+  ' "$dir" &
+  BG_FIXTURE_PIDS+=("$!")
+  wait_for_file "$dir/state/front-pid" "the front-end pid"
+  front_pid=$(tr -d '[:space:]' < "$dir/state/front-pid")
+  printf '%s\n' "$front_pid" > "$dir/state/.lock"
+  printf 'S1\n' > "$dir/state/.lock-session"
+  printf 'branch\t%s\t100\n' "$front_pid" > "$dir/state/.lease-t1"
+  printf 'main\t%s\t200\n' "$front_pid" > "$dir/state/.lease-t2"
+  printf 'branch\t%s\t300\n' "$$" > "$dir/state/.lease-t3"
+  cp "$dir/state/.lease-t3" "$dir/state/lease-t3-before"
+  env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
+    FM_HOME="$dir" FM_LOCK="$ROOT/bin/fm-lock.sh" \
+    "$NAMED_CLAUDE" -c '
+      CLAUDE_CODE_SESSION_ID=S1 CLAUDE_PID=$$ "$FM_LOCK" > "$FM_HOME/state/reanchor.out" 2>&1
+      printf "%s\n" "$?" > "$FM_HOME/state/reanchor.rc"
+      printf "%s\n" "$$" > "$FM_HOME/state/model-pid"
+      while [ ! -e "$FM_HOME/state/stop" ] && [ "$SECONDS" -lt "${FM_TEST_STUB_MAX_BLOCK_SECONDS:-120}" ]; do sleep 0.05; done
+    ' &
+  BG_FIXTURE_PIDS+=("$!")
+  wait_for_file "$dir/state/model-pid" "the model-loop pid"
+  model_pid=$(tr -d '[:space:]' < "$dir/state/model-pid")
+  expect_code 0 "$(tr -d '[:space:]' < "$dir/state/reanchor.rc")" \
+    "the same-session re-anchor failed: $(cat "$dir/state/reanchor.out")"
+  kill -0 "$front_pid" 2>/dev/null || fail "the front-end exited, so the lock line was never live"
+  [ "$(tr -d '[:space:]' < "$dir/state/.lock")" = "$model_pid" ] \
+    || fail "the re-anchor left lock line 1 at $(cat "$dir/state/.lock"), expected $model_pid"
+  [ "$(cat "$dir/state/.lease-t1")" = "$(printf 'branch\t%s\t100' "$model_pid")" ] \
+    || fail "the branch lease was not moved to the new anchor: $(cat "$dir/state/.lease-t1")"
+  [ "$(cat "$dir/state/.lease-t2")" = "$(printf 'main\t%s\t200' "$model_pid")" ] \
+    || fail "the main lease was not moved to the new anchor: $(cat "$dir/state/.lease-t2")"
+  cmp -s "$dir/state/lease-t3-before" "$dir/state/.lease-t3" \
+    || fail "a lease recorded against another pid changed: $(cat "$dir/state/.lease-t3")"
+  env -u FM_SUPERVISION_ACTOR -u FM_LEASE_HOLDER_PID FM_HOME="$dir" \
+    "$ROOT/bin/fm-lease.sh" claim t1 > "$dir/state/main-claim.out" 2>&1
+  lease_rc=$?
+  expect_code 6 "$lease_rc" "main claimed the branch's task after the re-anchor: $(cat "$dir/state/main-claim.out")"
+  env -u FM_SUPERVISION_ACTOR FM_HOME="$dir" FM_SUPERVISION_ACTOR=branch FM_LEASE_HOLDER_PID="$model_pid" \
+    "$ROOT/bin/fm-lease.sh" claim t2 > "$dir/state/branch-claim.out" 2>&1
+  lease_rc=$?
+  expect_code 6 "$lease_rc" "the branch claimed main's task after the re-anchor: $(cat "$dir/state/branch-claim.out")"
+  : > "$dir/state/stop"
+  pass "session-lock: a re-anchor keeps both supervision actors' task leases live"
+}
+
+autoarm_midturn_healthy() {  # <state-dir>
+  FM_STATE_OVERRIDE="$1" bash -c '. "$0"; fm_autoarm_midturn_healthy "$FM_STATE_OVERRIDE" 300' "$ROOT/bin/fm-wake-lib.sh"
+}
+
+# A re-anchor during a rewake handling turn that has outrun grace moves the
+# auto-arm ledger's session_pid with line 1 and keeps the ledger's other bytes
+# and mtime, so the mid-turn guard still sees healthy supervision.
+test_reanchor_keeps_autoarm_midturn_healthy() {
+  local dir front_pid model_pid
+  dir="$TMP_ROOT/reanchor-autoarm"
+  mkdir -p "$dir/state"
+  "$NAMED_CLAUDE" -c '
+    printf "%s\n" "$$" > "$0/state/front-pid"
+    while [ ! -e "$0/state/stop" ] && [ "$SECONDS" -lt "${FM_TEST_STUB_MAX_BLOCK_SECONDS:-120}" ]; do sleep 0.05; done
+  ' "$dir" &
+  BG_FIXTURE_PIDS+=("$!")
+  wait_for_file "$dir/state/front-pid" "the front-end pid"
+  front_pid=$(tr -d '[:space:]' < "$dir/state/front-pid")
+  printf '%s\n' "$front_pid" > "$dir/state/.lock"
+  printf 'S1\n' > "$dir/state/.lock-session"
+  printf 'epoch=7 owner_pid=1 outcome=rewake updated_at=1 session_pid=%s recovery_generation=g1\nidentity-1\n' \
+    "$front_pid" > "$dir/state/.claude-autoarm-epoch"
+  printf 'acked:handling:g1\n' > "$dir/state/.watcher-down"
+  touch -t 201901010000 "$dir/state/.last-watcher-beat"
+  touch -t 202001010000 "$dir/state/.claude-autoarm-epoch" "$dir/state/epoch-mtime"
+  autoarm_midturn_healthy "$dir/state" || fail "the rewake fixture is not healthy before the re-anchor, so this case proves nothing"
+  env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
+    FM_HOME="$dir" FM_LOCK="$ROOT/bin/fm-lock.sh" \
+    "$NAMED_CLAUDE" -c '
+      CLAUDE_CODE_SESSION_ID=S1 CLAUDE_PID=$$ "$FM_LOCK" > "$FM_HOME/state/reanchor.out" 2>&1
+      printf "%s\n" "$?" > "$FM_HOME/state/reanchor.rc"
+      printf "%s\n" "$$" > "$FM_HOME/state/model-pid"
+      while [ ! -e "$FM_HOME/state/stop" ] && [ "$SECONDS" -lt "${FM_TEST_STUB_MAX_BLOCK_SECONDS:-120}" ]; do sleep 0.05; done
+    ' &
+  BG_FIXTURE_PIDS+=("$!")
+  wait_for_file "$dir/state/model-pid" "the model-loop pid"
+  model_pid=$(tr -d '[:space:]' < "$dir/state/model-pid")
+  expect_code 0 "$(tr -d '[:space:]' < "$dir/state/reanchor.rc")" \
+    "the same-session re-anchor failed: $(cat "$dir/state/reanchor.out")"
+  kill -0 "$front_pid" 2>/dev/null || fail "the front-end exited, so the lock line was never live"
+  [ "$(tr -d '[:space:]' < "$dir/state/.lock")" = "$model_pid" ] \
+    || fail "the re-anchor left lock line 1 at $(cat "$dir/state/.lock"), expected $model_pid"
+  [ "$(cat "$dir/state/.claude-autoarm-epoch")" = "$(printf 'epoch=7 owner_pid=1 outcome=rewake updated_at=1 session_pid=%s recovery_generation=g1\nidentity-1' "$model_pid")" ] \
+    || fail "the rewake was not moved to the new anchor intact: $(cat "$dir/state/.claude-autoarm-epoch")"
+  if [ "$dir/state/.claude-autoarm-epoch" -nt "$dir/state/epoch-mtime" ] \
+    || [ "$dir/state/.claude-autoarm-epoch" -ot "$dir/state/epoch-mtime" ]; then
+    fail "the rewake move changed the ledger mtime"
+  fi
+  autoarm_midturn_healthy "$dir/state" \
+    || fail "the mid-turn guard rejects the rewake after the re-anchor: $(cat "$dir/state/reanchor.out")"
+  : > "$dir/state/stop"
+  pass "session-lock: a re-anchor during a rewake turn keeps the mid-turn auto-arm proof healthy"
+}
+
+# omp's daemon broker (`omp __omp_worker_daemon_broker`) runs every bash call
+# made with `name`, carries the bare name `omp`, and is shared by every omp in
+# one project directory, so it outlives sessions and its parent is whichever
+# omp started it. Recording it as the lock owner pinned a home's lock for days
+# (omp 18.8.0-18.8.4). The table is: tool shell 900 -> broker 800 -> session 700.
+test_omp_daemon_worker_is_never_the_session() {
+  local dir fakebin got
+  dir="$TMP_ROOT/omp-daemon-worker"
+  fakebin=$(fm_fakebin "$dir")
+  mkdir -p "$dir/state"
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+set -u
+field= pid=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) field=$2; shift 2 ;;
+    -p) pid=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$pid:$field:${FM_TEST_OMP_SHAPE:-broker}" in
+  800:comm=:*) printf '%s\n' /opt/homebrew/Cellar/omp/18.8.4/bin/omp ;;
+  800:args=:*) printf '%s\n' '/opt/homebrew/Cellar/omp/18.8.4/bin/omp __omp_worker_daemon_broker' ;;
+  800:ppid=:*) printf '%s\n' 700 ;;
+  700:comm=:*) printf '%s\n' omp ;;
+  700:args=:*) printf '%s\n' 'omp --resume 01a0d36d' ;;
+  700:ppid=:*) printf '%s\n' 1 ;;
+  *:comm=:*) printf '%s\n' bash ;;
+  *:args=:*) printf '%s\n' 'bash /repo/bin/fm-lock.sh' ;;
+  *:ppid=:broker) printf '%s\n' 800 ;;
+  *:ppid=:direct) printf '%s\n' 700 ;;
+esac
+SH
+  chmod +x "$fakebin/ps"
+
+  # Non-vacuity: an ordinary tool call straight under the session resolves it.
+  got=$(FM_TEST_OMP_SHAPE=direct lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+    || fail "an omp session directly above the tool shell was not found"
+  [ "$got" = 700 ] || fail "direct ancestry resolved '$got', expected the omp session pid 700"
+  if FM_TEST_OMP_SHAPE=direct lib_eval "$fakebin" 'fm_harness_ancestry_under_omp_worker'; then
+    fail "a direct tool call was reported as running under an omp daemon worker"
+  fi
+
+  # Under the broker the walk must stop with no verdict, not climb to 700: the
+  # broker's parent is not necessarily the session that asked for the command.
+  if got=$(lib_eval "$fakebin" 'fm_harness_ancestry_pid'); then
+    fail "a broker-hosted command resolved harness pid '$got'; the walk must stop at the omp daemon worker"
+  fi
+  lib_eval "$fakebin" 'fm_harness_ancestry_under_omp_worker' \
+    || fail "a broker-hosted command was not reported as running under an omp daemon worker"
+
+  # A lock pinned to the broker is stale, so the next session can reclaim it.
+  if lib_eval "$fakebin" 'fm_harness_pid_alive 800'; then
+    fail "a live omp daemon broker was recognized as a harness"
+  fi
+  lib_eval "$fakebin" 'fm_harness_pid_alive 700' \
+    || fail "a live omp session was not recognized as a harness"
+  printf '800\n' > "$dir/state/.lock"
+  got=$(lib_eval "$fakebin" "fm_session_lock_inspect '$dir/state'; printf '%s' \"\$FM_LOCK_INSPECT_STATE\"")
+  [ "$got" != held ] || fail "a lock recorded with the omp daemon broker pid read as held"
+  pass "session-lock: an omp daemon worker is never the session, and a lock pinned to one is stale"
+}
+
+# The same shape through the real bin/fm-lock.sh, in a real process tree. The
+# fake worker is invoked exactly as omp starts one - `omp __omp_worker_daemon_broker`
+# - by running a script of that name from its own directory. Under it the
+# acquisition must fail and say why instead of recording the worker; the session
+# acquiring directly must then reclaim a lock that a live worker pid pinned.
+test_e2e_fm_lock_under_omp_daemon_worker() {
+  local dir session_pid
+  dir="$TMP_ROOT/e2e-omp-daemon-worker"
+  mkdir -p "$dir/state" "$dir/worker"
+  cat > "$dir/worker/__omp_worker_daemon_broker" <<'SH'
+case "$WORKER_MODE" in
+  lock)
+    "$FM_LOCK" > "$FM_HOME/state/worker.out" 2>&1
+    printf '%s\n' "$?" > "$FM_HOME/state/worker.rc"
+    ;;
+  hold) sleep 30 ;;
+esac
+SH
+  cat > "$dir/session.sh" <<'SH'
+cd "$FM_HOME/worker" || exit 1
+WORKER_MODE=lock "$OMP" __omp_worker_daemon_broker
+printf '%s\n' "$$" > "$FM_HOME/state/session-pid"
+WORKER_MODE=hold "$OMP" __omp_worker_daemon_broker &
+held=$!
+printf '%s\n' "$held" > "$FM_HOME/state/.lock"
+"$FM_LOCK" > "$FM_HOME/state/session.out" 2>&1
+printf '%s\n' "$?" > "$FM_HOME/state/session.rc"
+kill "$held" 2>/dev/null
+SH
+  env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
+    FM_HOME="$dir" FM_LOCK="$ROOT/bin/fm-lock.sh" OMP="$NAMED_OMP" \
+    "$NAMED_OMP" "$dir/session.sh"
+  expect_code 1 "$(tr -d '[:space:]' < "$dir/state/worker.rc")" \
+    "fm-lock.sh under an omp daemon worker must refuse: $(cat "$dir/state/worker.out")"
+  grep -q 'omp daemon worker' "$dir/state/worker.out" \
+    || fail "the refusal does not name the omp daemon worker: $(cat "$dir/state/worker.out")"
+  session_pid=$(tr -d '[:space:]' < "$dir/state/session-pid")
+  expect_code 0 "$(tr -d '[:space:]' < "$dir/state/session.rc")" \
+    "the session could not reclaim a lock pinned to a live omp daemon worker: $(cat "$dir/state/session.out")"
+  [ "$(tr -d '[:space:]' < "$dir/state/.lock")" = "$session_pid" ] \
+    || fail "the reclaimed lock names $(cat "$dir/state/.lock"), expected the omp session $session_pid"
+  pass "session-lock e2e: fm-lock.sh refuses under an omp daemon worker and the session reclaims a worker-pinned lock"
+}
+
+lock_names_pid() {  # <state> <pid>
+  # shellcheck disable=SC2016 # expanded by the child shell
+  bash -c '. "$1" && fm_session_lock_names_pid "$2" "$3"' _ "$LIB" "$1" "$2"
+}
+
+reclaimable() {  # <fakebin> <state>
+  lib_eval "$1" "fm_session_lock_owner_reclaimable '$2'"
+}
+
+recycle_background_daemon() {
+  local i=0
+  kill -TERM "$FIXTURE_DAEMON"
+  while [ "$i" -lt 200 ] && { kill -0 "$FIXTURE_DAEMON" 2>/dev/null || [ "$(ps -o ppid= -p "$FIXTURE_PTYHOST" 2>/dev/null | tr -d ' ')" != 1 ]; }; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+  [ "$(ps -o ppid= -p "$FIXTURE_PTYHOST" 2>/dev/null | tr -d ' ')" = 1 ] || fail "the pty-host was not reparented to init after the daemon ended"
+  kill -0 "$FIXTURE_FRONTEND" 2>/dev/null || fail "the front-end died with the daemon, so the recycled case cannot be exercised"
+}
+
+registry_record() {  # <config-dir> <pid> <session-id>
+  mkdir -p "$1/sessions"
+  printf '{"pid":%s,"sessionId":"%s"}\n' "$2" "$3" > "$1/sessions/$2.json"
+}
+
+start_background_fixture() {  # <dir>
+  local dir=$1
+  env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID \
+    FM_HOME="$dir" FM_FIXTURE_CLAUDE="$NAMED_CLAUDE" FM_POLL=1 FM_HEARTBEAT=999999 \
+    FM_CLAUDE_AUTOARM_SYNC_WAIT_MS=0 CLAUDE_CONFIG_DIR="$dir/claude-config" \
+    bash -c '"$0" "$1" &' "$NAMED_CLAUDE" "$dir/frontend.sh"
+  wait_for_file "$dir/state/frontend-lock.rc" "the front-end's lock result"
+  wait_for_file "$dir/state/spare-pid" "the bg-spare"
+  FIXTURE_FRONTEND=$(tr -d '[:space:]' < "$dir/state/frontend-pid")
+  FIXTURE_DAEMON=$(tr -d '[:space:]' < "$dir/state/daemon-pid")
+  FIXTURE_PTYHOST=$(tr -d '[:space:]' < "$dir/state/ptyhost-pid")
+  FIXTURE_SPARE=$(tr -d '[:space:]' < "$dir/state/spare-pid")
+  BG_FIXTURE_PIDS+=("$FIXTURE_FRONTEND" "$FIXTURE_DAEMON" "$FIXTURE_PTYHOST" "$FIXTURE_SPARE")
+  expect_code 0 "$(tr -d '[:space:]' < "$dir/state/frontend-lock.rc")" "the front-end could not acquire the lock: $(cat "$dir/state/frontend-lock.out")"
+  [ "$(tr -d '[:space:]' < "$dir/state/.lock")" = "$FIXTURE_FRONTEND" ] \
+    || fail "the front-end's lock names $(cat "$dir/state/.lock"), expected its own pid $FIXTURE_FRONTEND"
+  [ "$(tr -d '[:space:]' < "$dir/state/.lock-session")" = S1 ] \
+    || fail "the front-end did not record its trusted session id beside the lock"
+  [ "$FIXTURE_SPARE" != "$FIXTURE_PTYHOST" ] || fail "fixture collapsed the spare into the pty-host"
+}
+
+write_registry_record() {  # <dir> <pid> <session-id>
+  mkdir -p "$1/claude-config/sessions"
+  printf '{"pid":%s,"sessionId":"%s","kind":"interactive","status":"idle"}\n' "$2" "$3" \
+    > "$1/claude-config/sessions/$2.json"
+}
+
+expect_phase_owned_fork() {  # <dir> <n> <expected-arms> <expected-lock-pid> <expected-session> <label>
+  local dir=$1 n=$2 arms=$3 lock_pid=$4 session=$5 label=$6
+  expect_code 2 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not rewake"
+  [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: expected $arms arm(s), got $(arm_count "$dir")"
+  [ "$(epoch_outcome "$dir")" = rewake ] || fail "$label: no rewake claim was recorded, got: $(epoch_outcome "$dir")"
+  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: the turn-end guard did not allow the stop: $(cat "$dir/state/phase-$n/guard.out")"
+  if grep -q 'ANOTHER LIVE SESSION' "$dir/state/phase-$n/guard.out"; then
+    fail "$label: the turn-end guard took the foreign-owner exit: $(cat "$dir/state/phase-$n/guard.out")"
+  fi
+  expect_code 0 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh refused the session's own lock: $(cat "$dir/state/phase-$n/lock.out")"
+  grep -q "lock acquired: harness pid $lock_pid" "$dir/state/phase-$n/lock.out" \
+    || fail "$label: fm-lock.sh did not report lock acquired on $lock_pid: $(cat "$dir/state/phase-$n/lock.out")"
+  [ "$(phase_value "$dir" "$n" lock-after)" = "$lock_pid" ] \
+    || fail "$label: lock line 1 is $(phase_value "$dir" "$n" lock-after), expected $lock_pid"
+  [ "$(phase_value "$dir" "$n" session-after)" = "$session" ] \
+    || fail "$label: the sidecar names $(phase_value "$dir" "$n" session-after), expected $session"
+}
+
+expect_phase_foreign_fork() {  # <dir> <n> <expected-arms> <owner-pid> <owner-session> <guard-rc> <label>
+  local dir=$1 n=$2 arms=$3 owner=$4 session=$5 guard_rc=$6 label=$7 out
+  out="$dir/state/phase-$n/guard.out"
+  expect_code 0 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not stand down"
+  [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: a non-owner armed: $(arm_count "$dir") arm(s), expected $arms"
+  expect_code "$guard_rc" "$(phase_value "$dir" "$n" guard.rc)" "$label: unexpected guard exit: $(cat "$out")"
+  if [ "$guard_rc" = 2 ]; then
+    grep -q 'SUPERVISION IS DOWN AND ANOTHER LIVE SESSION HOLDS THIS HOME' "$out" \
+      || fail "$label: the first Stop of the outage did not raise the captain notice: $(cat "$out")"
+    grep -q "live pid $owner, session $session holds the session lock" "$out" \
+      || fail "$label: the notice did not name the owner: $(cat "$out")"
+  else
+    grep -q "OWNED BY ANOTHER LIVE SESSION.*lock owner pid $owner, session $session" "$out" \
+      || fail "$label: the guard did not report the live owner $owner: $(cat "$out")"
+  fi
+  grep -q "Unblock: if pid $owner is an idle or abandoned firstmate session.*kill -TERM $owner.*bin/fm-session-start.sh" "$out" \
+    || fail "$label: the guard did not name the exact unblock: $(cat "$out")"
+  expect_code 1 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh accepted a lock this session does not own"
+  grep -q "another live firstmate session holds the lock (pid $owner, session $session)" "$dir/state/phase-$n/lock.out" \
+    || fail "$label: the refusal did not name the owner pid and recorded session: $(cat "$dir/state/phase-$n/lock.out")"
+  [ "$(phase_value "$dir" "$n" lock-after)" = "$owner" ] || fail "$label: a non-owner rewrote the lock"
+}
+
+test_e2e_background_session_survives_rekey_after_recycle() {
+  local dir state frontend spare out
+  dir="$TMP_ROOT/e2e-background-rekey"
+  state="$dir/state"
+  make_background_session_home "$dir"
+  start_background_fixture "$dir"
+  frontend=$FIXTURE_FRONTEND
+  spare=$FIXTURE_SPARE
+
+  # Phase 1: the healthy chain under the forked session's own id. Its Stop hook
+  # and lock confirmation re-anchor line 1 from the front-end onto the spare,
+  # recording the move so earlier readers still recognize the session.
+  fire_phase "$dir" 1 'export CLAUDE_CODE_SESSION_ID=S1; export CLAUDE_PID=$$'
+  grep -qx "$frontend" "$dir/state/phase-1/ancestry" || fail "the healthy chain did not reach the front-end"
+  expect_phase_owned_fork "$dir" 1 2 "$spare" S1 "healthy chain, forked session"
+  [ "$(cat "$state/.lock-reanchor" 2>/dev/null)" = "$frontend $spare" ] \
+    || fail "the re-anchor was not recorded as '$frontend $spare': $(cat "$state/.lock-reanchor" 2>/dev/null)"
+  lock_names_pid "$state" "$frontend" \
+    || fail "a reader that captured the front-end pid no longer recognizes the re-anchored session"
+  lock_names_pid "$state" "$spare" \
+    || fail "the re-anchored line 1 is not recognized as itself"
+  if lock_names_pid "$state" 1; then
+    fail "an unrelated pid was recognized as the lock's session"
+  fi
+
+  # Break the ancestry, then re-key the session as /clear does.
+  recycle_background_daemon
+  fire_phase "$dir" 2 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  if grep -qx "$frontend" "$dir/state/phase-2/ancestry"; then
+    fail "the recycled chain still reached the front-end, so this phase proves nothing"
+  fi
+  grep -qx "$spare" "$dir/state/phase-2/ancestry" || fail "the hook's ancestry lost its own spare"
+  expect_phase_owned_fork "$dir" 2 4 "$spare" S2 "recycled chain, re-keyed session"
+
+  # Any session outside the spare's run - here one still carrying the old id -
+  # is refused, naming the live model loop and the re-keyed id.
+  out=$(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PID FM_HOME="$dir" CLAUDE_CONFIG_DIR="$dir/claude-config" \
+    "$NAMED_CLAUDE" -c 'CLAUDE_CODE_SESSION_ID=S1 CLAUDE_PID=$$ "$FM_HOME/bin/fm-lock.sh"; exit $?' 2>&1) \
+    && fail "an outside session with the pre-clear id took the re-keyed lock: $out"
+  printf '%s\n' "$out" | grep -q "another live firstmate session holds the lock (pid $spare, session S2)" \
+    || fail "the outside session's refusal did not name the re-keyed owner: $out"
+
+  # The front-end exits: nothing changes for the session that owns the lock.
+  : > "$state/stop-frontend"
+  fire_phase "$dir" 3 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  expect_phase_owned_fork "$dir" 3 6 "$spare" S2 "front-end gone, re-keyed session"
+
+  : > "$state/stop-spare"
+  pass "session-lock e2e: a forked background session re-anchors its lock and still acquires it after a recycled chain and a /clear re-key"
+}
+
+test_e2e_idle_frontend_lock_is_reclaimed_after_rekey() {
+  local dir state frontend spare
+  dir="$TMP_ROOT/e2e-background-reclaim"
+  state="$dir/state"
+  make_background_session_home "$dir"
+  start_background_fixture "$dir"
+  frontend=$FIXTURE_FRONTEND
+  spare=$FIXTURE_SPARE
+  recycle_background_daemon
+
+  # Phase 1: no registry at all - uncertainty keeps the live owner foreign, and
+  # the first Stop of the outage tells the captain how to unblock.
+  fire_phase "$dir" 1 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  grep -qx "$frontend" "$dir/state/phase-1/ancestry" && fail "the recycled chain still reached the front-end"
+  expect_phase_foreign_fork "$dir" 1 0 "$frontend" S1 2 "no registry"
+
+  # Phase 2: the registry says the front-end still runs the recorded
+  # conversation, so it keeps the lock; the outage notice does not repeat.
+  write_registry_record "$dir" "$frontend" S1
+  write_registry_record "$dir" "$spare" S2
+  fire_phase "$dir" 2 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  expect_phase_foreign_fork "$dir" 2 0 "$frontend" S1 0 "front-end still runs the recorded session"
+
+  # Phase 3: another live process still runs the recorded conversation.
+  write_registry_record "$dir" "$frontend" ""
+  write_registry_record "$dir" "$FIXTURE_PTYHOST" S1
+  fire_phase "$dir" 3 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  expect_phase_foreign_fork "$dir" 3 0 "$frontend" S1 0 "recorded session live elsewhere"
+  rm -f "$dir/claude-config/sessions/$FIXTURE_PTYHOST.json"
+
+  # Phase 4: this session's own record has not caught up with its re-key yet.
+  write_registry_record "$dir" "$spare" S1
+  fire_phase "$dir" 4 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  expect_phase_foreign_fork "$dir" 4 0 "$frontend" S1 0 "own record not yet re-keyed"
+
+  # Phase 5: the front-end's record names a different conversation, as a
+  # healthy owner's does between its own /clear and its SessionStart re-key.
+  write_registry_record "$dir" "$spare" S2
+  write_registry_record "$dir" "$frontend" S3
+  fire_phase "$dir" 5 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  expect_phase_foreign_fork "$dir" 5 0 "$frontend" S1 0 "owner record names another conversation"
+
+  # Phase 6: the front-end runs no conversation and no live process runs S1,
+  # so the front-end holds nothing; the hook reclaims and supervises.
+  write_registry_record "$dir" "$frontend" ""
+  fire_phase "$dir" 6 'export CLAUDE_CODE_SESSION_ID=S2; export CLAUDE_PID=$$'
+  kill -0 "$frontend" 2>/dev/null || fail "the front-end exited, so the reclaim was not of a live owner"
+  expect_phase_owned_fork "$dir" 6 2 "$spare" S2 "idle front-end reclaimed"
+  [ ! -e "$state/.lock-reanchor" ] || fail "a takeover left a stale re-anchor record: $(cat "$state/.lock-reanchor")"
+
+  : > "$state/stop-frontend"
+  : > "$state/stop-spare"
+  pass "session-lock e2e: a live front-end that runs no conversation is reclaimed after a re-key, and nothing weaker is"
+}
+
+test_idle_claude_owner_is_reclaimable_only_with_registry_proof() {
+  local dir fakebin state cc
+  dir="$TMP_ROOT/reclaimable-owner"
+  fakebin=$(fm_fakebin "$dir")
+  state="$dir/state"
+  cc="$dir/claude-config"
+  mkdir -p "$state"
+  write_background_session_ps "$fakebin"
+  printf '700\n' > "$state/.lock"
+  printf 'S1\n' > "$state/.lock-session"
+  registry_record "$cc" 700 ""
+  registry_record "$cc" 710 S2
+
+  # The divergence itself: the re-keyed session neither owns the lock nor sees
+  # the idle front-end as foreign, only reclaimable.
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 owned "$fakebin" "$state"; then
+    fail "a re-keyed session owned the front-end's lock outright"
+  fi
+  CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state" \
+    || fail "an idle front-end that runs no conversation was not reclaimable"
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 foreign_owner "$fakebin" "$state" >/dev/null; then
+    fail "a reclaimable front-end was still reported as a foreign live owner"
+  fi
+
+  # Each missing proof keeps the owner foreign.
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=700 reclaimable "$fakebin" "$state"; then
+    fail "an untrusted id reclaimed the lock"
+  fi
+  if CLAUDE_CONFIG_DIR=$cc reclaimable "$fakebin" "$state"; then
+    fail "a session with no id reclaimed the lock"
+  fi
+  if CLAUDE_CONFIG_DIR="$dir/absent" FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a missing registry was read as proof"
+  fi
+  registry_record "$cc" 700 S1
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a front-end still running the recorded session was reclaimable"
+  fi
+  registry_record "$cc" 700 S3
+  registry_record "$cc" 730 S3
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a live owner whose record names a different live conversation was reclaimable"
+  fi
+  rm -f "$cc/sessions/730.json"
+  registry_record "$cc" 700 ""
+  registry_record "$cc" 750 S1
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a recorded session still live in another process was reclaimable"
+  fi
+  if FM_TEST_KILL_RC=1 CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a dead owner was judged reclaimable instead of left to the stale path"
+  fi
+  rm -f "$cc/sessions/750.json"
+  registry_record "$cc" 710 S1
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a registry that has not caught up with this session's re-key was trusted"
+  fi
+  registry_record "$cc" 710 S2
+  rm -f "$cc/sessions/700.json"
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "an owner with no registry record was reclaimable"
+  fi
+  registry_record "$cc" 700 ""
+  printf '{"pid":' > "$cc/sessions/760.json"
+  if CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "a malformed registry record was ignored instead of read as uncertainty"
+  fi
+  rm -f "$cc/sessions/760.json"
+  # An ancestor owner is owned, never reclaimed.
+  if FM_TEST_DAEMON_PRESENT=1 CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state"; then
+    fail "an ancestor owner was judged reclaimable"
+  fi
+  CLAUDE_CONFIG_DIR=$cc FM_TEST_SESSION_ID=S2 FM_TEST_CLAUDE_PID=710 reclaimable "$fakebin" "$state" \
+    || fail "the restored proof no longer reclaims"
+  pass "session-lock: an idle Claude front-end is reclaimable only when the session registry proves it runs no conversation"
+}
+
+test_opencode_pty_helper_is_not_the_session() {
+  local dir fakebin got
+  dir="$TMP_ROOT/opencode-pty"
+  fakebin=$(fm_fakebin "$dir")
+  mkdir -p "$dir/state"
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+set -u
+field= pid=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) field=$2; shift 2 ;;
+    -p) pid=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+pty=/var/folders/T/lab/cache/opencode/bin/opencode-pty/0.6.0-9a39dc481a87f890/opencode-pty
+case "$pid:$field" in
+  20749:comm=) printf '%s\n' "$pty" ;;
+  20749:args=) printf '%s\n' "$pty daemon --runtime-dir /var/folders/T/run" ;;
+  20749:ppid=) printf '%s\n' 4649 ;;
+  4649:comm=) printf '%s\n' /tmp/oc/node_modules/@opencode/cli/bin/opencode.exe ;;
+  4649:args=) printf '%s\n' '/tmp/oc/node_modules/@opencode/cli/bin/opencode.exe serve --stdio --port 0' ;;
+  4649:ppid=) printf '%s\n' 1 ;;
+  *:comm=) printf '%s\n' bash ;;
+  *:args=) printf '%s\n' 'bash /repo/bin/fm-session-start.sh' ;;
+  *:ppid=) printf '%s\n' 20749 ;;
+esac
+SH
+  chmod +x "$fakebin/ps"
+
+  got=$(lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+    || fail "the OpenCode serve session was not found above its pty helper"
+  [ "$got" = 4649 ] || fail "ancestry resolved '$got', expected the OpenCode serve session pid 4649, not its pty helper"
+  if lib_eval "$fakebin" 'fm_harness_pid_alive 20749'; then
+    fail "the OpenCode pty helper passed the harness-liveness predicate"
+  fi
+  printf '4649\n' > "$dir/state/.lock"
+  lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
+    || fail "a shell under the OpenCode pty helper did not recognize the serve session's lock"
+  pass "session-lock: OpenCode 2's pty helper is skipped so the serve session owns the lock"
+}
+
+test_reanchor_need_follows_the_trusted_model_loop() {
+  local dir fakebin state
+  dir="$TMP_ROOT/reanchor-need"
+  fakebin=$(fm_fakebin "$dir")
+  state="$dir/state"
+  mkdir -p "$state"
+  write_background_session_ps "$fakebin"
+  printf '700\n' > "$state/.lock"
+  FM_TEST_DAEMON_PRESENT=1 FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=710 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'" \
+    || fail "a trusted session whose line 1 names its front-end did not need a re-anchor"
+  if FM_TEST_DAEMON_PRESENT=1 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'"; then
+    fail "a session with no trusted id was asked to re-anchor"
+  fi
+  printf '710\n' > "$state/.lock"
+  if FM_TEST_DAEMON_PRESENT=1 FM_TEST_SESSION_ID=S1 FM_TEST_CLAUDE_PID=710 lib_eval "$fakebin" "fm_session_lock_needs_reanchor '$state'"; then
+    fail "a line 1 already on the model loop was asked to re-anchor"
+  fi
+  pass "session-lock: only a trusted session whose line 1 is off its model loop needs a re-anchor"
+}
+
+test_e2e_background_session_survives_rekey_after_recycle
+test_e2e_idle_frontend_lock_is_reclaimed_after_rekey
+test_idle_claude_owner_is_reclaimable_only_with_registry_proof
+test_opencode_pty_helper_is_not_the_session
+test_reanchor_need_follows_the_trusted_model_loop
 test_version_named_session_is_identified_on_both_platforms
 test_harness_at_namespace_pid1_is_examined
+test_bun_run_omp_is_identified_on_both_platforms
 test_ordinary_paths_are_never_harness_processes
 test_harness_beyond_a_gap_never_owns_the_lock
-test_opencode_pty_helper_is_not_the_session
 test_competing_version_named_session_is_seen_as_live
 test_same_session_id_owns_a_recycled_background_chain
 test_anchor_pid_is_the_model_loop_process_only_for_a_trusted_id
-test_idle_claude_owner_is_reclaimable_only_with_registry_proof
-test_reanchor_need_follows_the_trusted_model_loop
+test_windows_session_is_identified_from_its_published_pid
+test_windows_published_pid_is_confirmed_before_it_is_trusted
+test_windows_pid_is_never_resolved_as_a_cygwin_pid
+test_a_published_identity_is_accepted_by_the_gates_that_read_the_lock
+test_windows_tagged_holder_is_a_live_foreign_owner
+test_windows_tagged_lock_acquisition_uses_the_shared_owner_verdict
+test_windows_published_pid_needs_its_claude_session_id
+test_windows_clear_rekeys_the_lock_under_the_same_pid
+test_tagged_lock_is_inert_off_windows
+test_windows_task_lease_follows_a_tagged_lock_holder
+test_cygwin_ps_without_o_still_resolves_a_local_harness
 test_e2e_version_named_session_claims_the_home
 test_e2e_daemon_parented_session_claims_the_home
 test_e2e_daemon_parented_version_named_session_keeps_its_lock
-test_e2e_background_session_survives_rekey_after_recycle
-test_e2e_idle_frontend_lock_is_reclaimed_after_rekey
 test_same_session_confirmation_refreshes_rekeyed_id_under_claim_lock
 test_same_session_confirmation_does_not_steal_after_wait
 test_failed_lock_write_restores_previous_sidecar
 test_failed_lock_write_removes_new_sidecar_when_none_existed
 test_verified_reclaim_keeps_new_sidecar
+test_reanchor_keeps_task_leases_live
+test_reanchor_keeps_autoarm_midturn_healthy
+test_omp_daemon_worker_is_never_the_session
+test_e2e_fm_lock_under_omp_daemon_worker

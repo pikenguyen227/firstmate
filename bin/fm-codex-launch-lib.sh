@@ -16,12 +16,8 @@ FM_CODEX_FALLBACK_MODEL=gpt-6-sol
 # shellcheck disable=SC2034 # Read by the sourcing caller.
 FM_CODEX_FALLBACK_EFFORT=high
 #
-# Project-doc budget: Codex loads only the first 32 KiB of a repository's
-# AGENTS.md chain by default (project_doc_max_bytes = 32768), and Firstmate's own
-# AGENTS.md is larger, so a Codex agent in this repository would otherwise run on
-# a contract cut off mid-file. Every canonical Codex launch raises the budget
-# per launch with -c project_doc_max_bytes=<value>, without touching the
-# operator's Codex config. This is a stopgap until AGENTS.md fits under 32 KiB;
-# the override is then removed.
+# Project-doc budget: AGENTS.md fits under Codex's default 32 KiB limit, but a
+# repository's inherited instruction chain may be larger. Canonical launches
+# raise the per-launch budget without changing the operator's Codex config.
 # shellcheck disable=SC2034 # Read by the sourcing caller.
 FM_CODEX_PROJECT_DOC_MAX_BYTES=131072

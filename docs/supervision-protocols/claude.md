@@ -22,8 +22,8 @@ When this session owns supervision and away mode is not active:
    Otherwise, it allows the stop when a watcher is healthy or an open auto-arm generation claim owns recovery, while fresh failure epochs advance the bounded one-time attended fail-open progression described there.
 9. Waiting on the hook-owned cycle is silent: do not send idle progress while the watcher is parked.
 
-The watcher itself remains `bin/fm-watch.sh`, and `bin/fm-watch-arm.sh` remains the verified arm wrapper that the Stop hook foregrounds unless this home opts into the [supervision host](../supervision-host.md).
-Re-arm attaches to an existing healthy cycle when its recorded Claude primary is still live, and replaces a cycle left by an ended primary as described in [`watcher-continuity.md`](../watcher-continuity.md#inherited-claude-watcher).
+The watcher itself remains `bin/fm-watch.sh`, and `bin/fm-watch-arm.sh` remains the verified arm wrapper that the Stop hook foregrounds on a home that opted out of the [supervision host](../supervision-host.md) (`config/supervision-host-off`).
+Re-arm attaches to an existing healthy cycle when one is already present and follows its verified successor chain.
 See [`watcher-continuity.md`](../watcher-continuity.md) for the arm-layer successor and clean-close failure contract and the Claude ownership model.
 
 While away or quiet mode is active, the same Stop hook arms nothing and delivers the away/quiet daemon's digests instead, as `Stop hook feedback` beginning `Supervisor escalate`; the [afk skill](../../.agents/skills/afk/SKILL.md) owns how to handle them.

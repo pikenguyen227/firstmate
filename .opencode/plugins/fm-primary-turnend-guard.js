@@ -1,11 +1,10 @@
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { encodeFirstmateOperationalInput, queueFirstmateOperationalInput } from "./lib/fm-operational-input.js";
+import { encodeFirstmateOperationalInput } from "./lib/fm-operational-input.js";
+import { contextDirectory, createTurnEndLatch, promptSession, setupEventSubscription } from "./lib/fm-opencode2.js";
 
 const COORDINATOR_KEY = "__firstmateOpenCodeWatchArm";
-
-let skipNextIdle = false;
 
 function runProcess(command, args, input = "") {
   return new Promise((resolve) => {
@@ -22,6 +21,9 @@ function runProcess(command, args, input = "") {
     });
     child.on("error", () => resolve({ code: 0, stdout: "", stderr: "" }));
     child.on("close", (code) => resolve({ code: code ?? 0, stdout, stderr }));
+    // A child that exits before reading stdin makes this write fail with
+    // EPIPE; an unhandled stdin error would crash the host process.
+    child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
 }
@@ -54,42 +56,85 @@ async function letWatchArmRun(sessionID, client) {
   return status === "armed" || status === "wake" || status === "failed";
 }
 
+export const FmPrimaryTurnendGuard = async ({ client, directory, worktree }) => {
+  const root = worktree ? resolvePath(worktree) : await resolveRoot(directory);
+  const latch = createTurnEndLatch();
+
+  return {
+    event: async ({ event }) => {
+      if (event.type !== "session.idle") return;
+
+      const sessionID = event.properties?.sessionID;
+      if (!sessionID) return;
+
+      if (latch.consume(sessionID)) return;
+
+      if (await letWatchArmRun(sessionID, client)) return;
+
+      const result = await runGuard(root);
+      if (result.code !== 2) return;
+
+      try {
+        const text = await encodeFirstmateOperationalInput(
+          root,
+          "turn-end-guard",
+          "TURN WOULD END BLIND - supervision is off. " +
+            "The watcher cycle is missing, failed, or unhealthy. Follow the harness recovery instruction below before ending the turn.\n\n" +
+            result.stderr,
+        );
+        await client.session.promptAsync({
+          path: { id: sessionID },
+          body: {
+            parts: [{ type: "text", text }],
+          },
+        });
+        latch.exempt(sessionID);
+      } catch {
+        // Delivery failed: no follow-up was queued, so leave the session
+        // unexempted and let its next terminal event run the guard again.
+      }
+    },
+  };
+};
+
+function installTurnendGuard(ctx) {
+  const anchor = contextDirectory(ctx);
+  let rootPromise = null;
+  const getRoot = () => (rootPromise ??= resolveRoot(anchor));
+  const latch = createTurnEndLatch();
+  setupEventSubscription(ctx, async (event) => {
+    const sessionID = latch(event);
+    if (!sessionID) return;
+
+    if (latch.consume(sessionID)) return;
+
+    if (await letWatchArmRun(sessionID, null)) return;
+
+    const root = await getRoot();
+    const result = await runGuard(root);
+    if (result.code !== 2) return;
+
+    try {
+      const text = await encodeFirstmateOperationalInput(
+        root,
+        "turn-end-guard",
+        "TURN WOULD END BLIND - supervision is off. " +
+          "The watcher cycle is missing, failed, or unhealthy. Follow the harness recovery instruction below before ending the turn.\n\n" +
+          result.stderr,
+      );
+      await promptSession(ctx, null, sessionID, text);
+      latch.exempt(sessionID);
+    } catch {
+      // Delivery failed: no follow-up was queued, so leave the session
+      // unexempted and let its next terminal event run the guard again.
+    }
+  });
+}
+
 export default {
   id: "fm.primary.turnend-guard",
-  async setup(ctx) {
-    const root = await resolveRoot(ctx.location.directory);
-    const controller = new AbortController();
-    void (async () => {
-      for await (const event of ctx.event.subscribe({
-        types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"],
-        signal: controller.signal,
-      })) {
-        if (skipNextIdle) {
-          skipNextIdle = false;
-          continue;
-        }
-        const sessionID = event.data?.sessionID;
-        if (!sessionID) continue;
-        if (await letWatchArmRun(sessionID, ctx)) continue;
-
-        const result = await runGuard(root);
-        if (result.code !== 2) continue;
-
-        try {
-          const text = await encodeFirstmateOperationalInput(
-            root,
-            "turn-end-guard",
-            "TURN WOULD END BLIND - supervision is off. " +
-              "The watcher cycle is missing, failed, or unhealthy. Follow the harness recovery instruction below before ending the turn.\n\n" +
-              result.stderr,
-          );
-          await queueFirstmateOperationalInput(ctx, sessionID, text);
-          skipNextIdle = true;
-        } catch {
-          skipNextIdle = false;
-        }
-      }
-    })().catch(() => {});
-    return () => controller.abort();
+  server: FmPrimaryTurnendGuard,
+  setup(ctx) {
+    installTurnendGuard(ctx);
   },
 };

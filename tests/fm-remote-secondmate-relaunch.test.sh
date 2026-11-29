@@ -71,6 +71,10 @@ IFS=$'\t' read -r cmd action id harness model effort <<EOF
 $command_fields
 EOF
 if [ "$cmd" = fm-remote-inherit.sh ]; then
+  if [ "$action" = generation ]; then
+    printf '0\n'
+    exit 0
+  fi
   [ "$action" = put ] && [ "$id" = .env/TYPESAFE_API_KEY ] || exit 95
   [ "$FM_FAKE_RELAUNCH_MODE" != key-unreachable ] || exit 255
   # Consume only the expected fake assignment, never print its value.

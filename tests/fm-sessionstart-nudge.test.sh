@@ -169,7 +169,9 @@ test_opencode_plugin_delivers_exact_nudge_once() {
   local root="$TMP_ROOT/opencode-primary" out status=0
   make_primary "$root"
   cp "$ROOT/bin/fm-sessionstart-nudge.sh" "$ROOT/bin/fm-primary-scope-lib.sh" \
-    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" "$root/bin/"
+    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" \
+    "$ROOT/bin/fm-session-lock-lib.sh" "$ROOT/bin/fm-cursor-lib.sh" \
+    "$ROOT/bin/fm-omp-process-lib.sh" "$root/bin/"
   chmod +x "$root/bin/fm-sessionstart-nudge.sh"
   out=$(PLUGIN="$ROOT/.opencode/plugins/fm-primary-sessionstart-nudge.js" HELPER="$ROOT/tests/lib-opencode2.mjs" \
     WORKTREE="$root" EXPECTED="$NUDGE_LINE" node --input-type=module 2>&1 <<'EOF'
@@ -208,7 +210,9 @@ test_opencode_plugin_nudges_session_created_during_setup() {
   local root="$TMP_ROOT/opencode-early-primary" out status=0
   make_primary "$root"
   cp "$ROOT/bin/fm-sessionstart-nudge.sh" "$ROOT/bin/fm-primary-scope-lib.sh" \
-    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" "$root/bin/"
+    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" \
+    "$ROOT/bin/fm-session-lock-lib.sh" "$ROOT/bin/fm-cursor-lib.sh" \
+    "$ROOT/bin/fm-omp-process-lib.sh" "$root/bin/"
   chmod +x "$root/bin/fm-sessionstart-nudge.sh"
   out=$(PLUGIN="$ROOT/.opencode/plugins/fm-primary-sessionstart-nudge.js" HELPER="$ROOT/tests/lib-opencode2.mjs" \
     WORKTREE="$root" EXPECTED="$NUDGE_LINE" node --input-type=module 2>&1 <<'EOF'
@@ -251,7 +255,9 @@ test_opencode_plugin_nudges_resumed_session_input() {
   local root="$TMP_ROOT/opencode-resume-primary" out status=0
   make_primary "$root"
   cp "$ROOT/bin/fm-sessionstart-nudge.sh" "$ROOT/bin/fm-primary-scope-lib.sh" \
-    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" "$root/bin/"
+    "$ROOT/bin/fm-gate-refuse-lib.sh" "$ROOT/bin/fm-operational-input.sh" \
+    "$ROOT/bin/fm-session-lock-lib.sh" "$ROOT/bin/fm-cursor-lib.sh" \
+    "$ROOT/bin/fm-omp-process-lib.sh" "$root/bin/"
   chmod +x "$root/bin/fm-sessionstart-nudge.sh"
   out=$(PLUGIN="$ROOT/.opencode/plugins/fm-primary-sessionstart-nudge.js" HELPER="$ROOT/tests/lib-opencode2.mjs" \
     WORKTREE="$root" EXPECTED="$NUDGE_LINE" node --input-type=module 2>&1 <<'EOF'
@@ -296,10 +302,9 @@ await hooks.event({
 });
 await settle(2);
 if (prompts.length !== 1) throw new Error(`a session reopened under this process's lock got a digest: ${prompts.slice(1).join(" | ")}`);
-await hooks.cleanup();
 EOF
   ) || status=$?
-  expect_code 0 "$status" "OpenCode resumed-session input"
+  expect_code 0 "$status" "OpenCode resumed-session input: $out"
   [ -z "$out" ] || fail "OpenCode resumed-session input printed output: $out"
   pass "OpenCode nudges a resumed session's first input once, only when the lock holder is gone"
 }
@@ -333,6 +338,24 @@ run_hook_pi() {  # <root> [args...]
   shift
   env -u CLAUDECODE PI_CODING_AGENT=true FM_PI_HARNESS=pi \
     FM_GATE_REFUSE_BYPASS=0 FM_ROOT_OVERRIDE="$root" FM_HOME="$root" PATH="$RUN_PATH" "$RUN" "$@"
+}
+
+# A Pi session's hooks run beneath its own pi process, the nearest harness
+# ancestor; the suite's codex fixture sits further up, and a real codex
+# ancestor outranks a Pi marker that has no pi process beneath it. pi_session
+# runs one case's Pi hook calls beneath a single pi-named process, so they share
+# one harness ancestor the way a real Pi session's hooks do. The trailing no-op
+# keeps bash from exec-replacing that process with the case's last command.
+PI_SESSION_BIN="$TMP_ROOT/pi-session/pi"
+mkdir -p "${PI_SESSION_BIN%/*}"
+ln -s /bin/bash "$PI_SESSION_BIN"
+export RUN RUN_PATH
+export -f run_hook_pi
+pi_session() {  # <script> [args...]
+  local script=$1
+  shift
+  # shellcheck disable=SC2016 # The status expands in the pi session shell.
+  "$PI_SESSION_BIN" -c "$script"'; rc=$?; :; exit "$rc"' _ "$@"
 }
 
 # Every run-tier assertion keys off the digest banner, which fm-session-start.sh
@@ -378,15 +401,21 @@ test_run_rebuild_forwards_source_to_drifted_instruction_refresh() {
   local root="$TMP_ROOT/run-instruction-refresh" baseline compact_out clear_out resume_out
   make_run_primary "$root"
   printf '%s\n' 'RUN_TIER_AGENTS=original' > "$root/AGENTS.md"
-  run_hook_pi "$root" --source startup </dev/null >/dev/null
-  assert_present "$root/state/.session-start-agents-baseline" \
+  mkdir -p "$root.out"
+  # shellcheck disable=SC2016 # Expand in the pi session shell, not here.
+  pi_session '
+    run_hook_pi "$1" --source startup </dev/null >/dev/null
+    cp "$1/state/.session-start-agents-baseline" "$2/baseline" 2>/dev/null
+    printf "%s\n" RUN_TIER_AGENTS=updated > "$1/AGENTS.md"
+    run_hook_pi "$1" --source compact </dev/null > "$2/compact"
+    run_hook_pi "$1" --source clear </dev/null > "$2/clear"
+    run_hook_pi "$1" --source resume </dev/null > "$2/resume"' "$root" "$root.out"
+  assert_present "$root.out/baseline" \
     "run-tier startup did not record an instruction baseline"
-  baseline=$(cat "$root/state/.session-start-agents-baseline")
-
-  printf '%s\n' 'RUN_TIER_AGENTS=updated' > "$root/AGENTS.md"
-  compact_out=$(run_hook_pi "$root" --source compact </dev/null)
-  clear_out=$(run_hook_pi "$root" --source clear </dev/null)
-  resume_out=$(run_hook_pi "$root" --source resume </dev/null)
+  baseline=$(cat "$root.out/baseline")
+  compact_out=$(cat "$root.out/compact")
+  clear_out=$(cat "$root.out/clear")
+  resume_out=$(cat "$root.out/resume")
 
   assert_contains "$compact_out" "RUN_TIER_AGENTS=updated" \
     "the compact run wrapper did not forward its source to instruction refresh"
@@ -405,7 +434,8 @@ test_run_compact_without_completion_refreshes_before_finishing_startup() {
   make_run_primary "$root"
   printf '%s\n' 'INCOMPLETE_START_AGENTS=current' > "$root/AGENTS.md"
 
-  out=$(run_hook_pi "$root" --source compact </dev/null) || status=$?
+  # shellcheck disable=SC2016 # Expand in the pi session shell, not here.
+  out=$(pi_session 'run_hook_pi "$1" --source compact </dev/null' "$root") || status=$?
   expect_code 0 "$status" "run wrapper compact without completion proof"
   assert_contains "$out" "$FULL_BANNER$root" \
     "compact skipped full startup when no completed startup could be proven"
@@ -1137,6 +1167,52 @@ test_run_gate_and_scope_are_silent() {
   pass "run wrapper: ordinary ineligible opens stay silent-zero and Pi preflight gets an explicit silent stand-down"
 }
 
+test_run_creates_missing_state_on_a_fresh_primary() {
+  local root="$TMP_ROOT/run-fresh-primary" base="$TMP_ROOT/run-fresh-linked-base"
+  local linked="$TMP_ROOT/run-fresh-linked" out status=0
+  make_run_primary "$root"
+  rmdir "$root/state"
+  assert_absent "$root/state" "the fixture still had a state dir before the assertion began"
+
+  out=$(run_hook "$root" --source startup </dev/null) || status=$?
+  expect_code 0 "$status" "run wrapper startup on a fresh primary with no state dir"
+  assert_present "$root/state" "a fresh primary root did not get its state dir created"
+  assert_contains "$out" "$FULL_BANNER$root" \
+    "creating the state dir did not let a fresh primary's session start run"
+  assert_contains "$out" "lock acquired: harness pid" \
+    "creating the state dir did not let a fresh primary take the fleet lock"
+  assert_not_contains "$out" "$REEMIT_BANNER" \
+    "a fresh primary's first session was misrouted to a context re-emit"
+  assert_contains "$out" "NEXT STEP" "a fresh primary did not receive the complete digest"
+
+  # An unmarked linked task worktree stays ineligible: it must not have a state
+  # dir manufactured for it, so the existing scope refusal is unchanged.
+  fm_git_worktree "$base" "$linked" fm/run-fresh-linked
+  mkdir -p "$linked/bin"
+  : > "$linked/AGENTS.md"
+  assert_absent "$linked/state" "the linked fixture already had a state dir before the assertion began"
+  expect_silent_zero "linked worktree fresh state run" run_hook "$linked" --source startup
+  assert_absent "$linked/state" "an unmarked linked task worktree got a state dir created for it"
+  pass "run wrapper: a fresh primary checkout gets its missing state dir created, a linked worktree still does not"
+}
+
+test_run_reports_a_state_dir_it_cannot_create() {
+  local root="$TMP_ROOT/run-fresh-readonly" out err_file="$TMP_ROOT/run-fresh-readonly.err" status=0
+  make_run_primary "$root"
+  rmdir "$root/state"
+  chmod 0500 "$root"
+  out=$(run_hook "$root" --source startup </dev/null 2>"$err_file") || status=$?
+  chmod 0700 "$root"
+  expect_code 0 "$status" "run wrapper on a fresh primary whose state dir cannot be created"
+  [ -z "$out" ] || fail "a failed state dir creation must still stand down without a digest, got: $out"
+  assert_absent "$root/state" "a read-only fresh primary somehow got a state dir"
+  [ "$(wc -l <"$err_file")" -eq 1 ] || fail "expected exactly one stderr line, got: $(cat "$err_file")"
+  assert_contains "$(cat "$err_file")" \
+    "startup could not create the state directory $root/state: Permission denied" \
+    "a failed state dir creation did not say what failed and why"
+  pass "run wrapper: a fresh primary that cannot create its state dir says so on stderr, then stands down"
+}
+
 test_run_reports_a_failed_session_start_as_digest_text() {
   local root="$TMP_ROOT/run-unwritable" out status=0
   make_run_primary "$root"
@@ -1169,6 +1245,8 @@ test_run_resume_delegates_to_the_nudge
 test_run_reads_source_from_the_hook_payload
 test_run_unknown_source_takes_the_helm
 test_run_gate_and_scope_are_silent
+test_run_creates_missing_state_on_a_fresh_primary
+test_run_reports_a_state_dir_it_cannot_create
 test_run_reports_a_failed_session_start_as_digest_text
 test_pi_startup_classifies_cli_continuations
 test_pi_sessionstart_generation_prerequisite

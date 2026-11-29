@@ -2,7 +2,7 @@
 export async function setupOpenCodePlugin(definition, { client, directory, duringSetup }) {
   const listeners = [];
   const ctx = {
-    location: { directory },
+    location: { project: { directory } },
     session: {
       prompt: async ({ sessionID, text, delivery }) => {
         if (delivery !== "queue") {
@@ -38,7 +38,7 @@ export async function setupOpenCodePlugin(definition, { client, directory, durin
   };
   const event = async ({ event }) => {
     const type = event.type === "session.idle" ? "session.execution.succeeded" : event.type;
-    const delivered = listeners.filter(({ types }) => types.includes(type)).map((listener) => new Promise((resolve) => {
+    const delivered = listeners.filter(({ types }) => !types || types.includes(type)).map((listener) => new Promise((resolve) => {
       const item = { event: { type, data: event.properties ?? event.data }, done: resolve };
       if (listener.wake) {
         const wake = listener.wake;

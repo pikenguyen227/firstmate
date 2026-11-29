@@ -133,7 +133,7 @@ def doc_evidence(repo):
                 continue
             for sentence in re.split(r"(?<=[.!?])\s+", content):
                 subject = re.search(
-                    r"\bbranch\s+nam(?:e|es|ing)\b|\bbranch\s+(?:prefix|pattern|format)\b|"
+                    r"\bbranch\s+nam(?:e|es|ing)\b|\bbranch\s+(?:prefix|pattern|format)\s*[:=]|"
                     r"\bname\s+(?:your|the)\s+branch(?:es)?\b|"
                     r"\bbranch(?:es)?\s+(?:must|should|shall)\s+(?:be\s+named|start\s+with|begin\s+with|match|use)\b|"
                     r"\buse\b.+\bfor\s+branch\s+names?\b",

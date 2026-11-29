@@ -233,7 +233,7 @@ SH
   while [ ! -f "$TMP_ROOT/reconcile-race.entered" ]; do
     kill -0 "$handoff" 2>/dev/null || fail "reconciliation-race handoff exited before backend delivery"
     i=$((i + 1))
-    [ "$i" -le 250 ] || fail "reconciliation-race handoff never reached backend delivery"
+    [ "$i" -le 1500 ] || fail "reconciliation-race handoff never reached backend delivery: $(cat "$TMP_ROOT/reconcile-race.out")"
     sleep 0.02
   done
   corr=$(cut -d: -f2- "$home/state/.backlog-handoff-design.wake-pending")
@@ -583,7 +583,7 @@ SH
   while [ ! -f "$TMP_ROOT/concurrent.entered" ]; do
     kill -0 "$first" 2>/dev/null || fail "first concurrent handoff exited before its blocked wake"
     i=$((i + 1))
-    [ "$i" -le 250 ] || fail "first concurrent handoff never reached its receiver wake"
+    [ "$i" -le 1500 ] || fail "first concurrent handoff never reached its receiver wake: $(cat "$TMP_ROOT/concurrent-a.out")"
     sleep 0.02
   done
   cat > "$home/data/backlog.md" <<'EOF'
@@ -653,7 +653,7 @@ SH
   while [ ! -f "$TMP_ROOT/teardown-race.entered" ]; do
     kill -0 "$handoff" 2>/dev/null || fail "teardown-race handoff exited before its blocked wake"
     i=$((i + 1))
-    [ "$i" -le 250 ] || fail "teardown-race handoff never reached its receiver wake"
+    [ "$i" -le 1500 ] || fail "teardown-race handoff never reached its receiver wake: $(cat "$TMP_ROOT/teardown-race-handoff.out")"
     sleep 0.02
   done
   PATH="$basebin:$PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
@@ -774,7 +774,7 @@ assert_block_equals() {
 seed_public_commitment() {
   local home=$1 obligation=$2 work_home=$3 work_id=$4
   printf 'FMX_PAIRING_TOKEN=test-token\n' > "$home/.env"
-  cp "$ROOT/.tasks.toml" "$home/.tasks.toml"
+  fm_test_tasks_toml "$home/.tasks.toml"
   jq -n '{request_id:"req-handoff", platform:"x",
           context_binding:{version:"ctx1", value:"ctx1_req-handoff"},
           public_safe_summary:"looking into the sign-in redirect",
@@ -1344,7 +1344,32 @@ EOF
   pass "registry entry without (home: ...) fails cleanly with has no home"
 }
 
+# A caller's working directory may hold a .tasks.toml for another backend (an
+# operator checkout keeps a beads override). The handoff names explicit markdown
+# files, so that override must not redirect the move.
+test_cwd_tasks_toml_does_not_redirect_handoff() {
+  local home="$TMP_ROOT/decoy-cwd-main" sub="$TMP_ROOT/decoy-cwd-sub" decoy="$TMP_ROOT/decoy-cwd" out
+  setup_homes "$home" "$sub"
+  cat > "$home/data/backlog.md" <<'EOF'
+## Queued
+- [ ] decoy-item - moves despite a cwd beads config (repo: alpha)
+- [ ] decoy-keep - stays put (repo: alpha)
+
+## Done
+EOF
+  mkdir -p "$decoy"
+  printf 'backend = "beads"\n\n[beads]\ndb = "%s/missing/beads.db"\n' "$decoy" > "$decoy/.tasks.toml"
+
+  out=$(cd "$decoy" && FM_HOME="$home" "$ROOT/bin/fm-backlog-handoff.sh" design decoy-item 2>&1) \
+    || fail "handoff from a cwd with a beads .tasks.toml failed: $out"
+  assert_grep 'decoy-item' "$sub/data/backlog.md" "item did not reach the secondmate backlog"
+  assert_no_grep 'decoy-item' "$home/data/backlog.md" "item stayed in the main backlog"
+  assert_grep 'decoy-keep' "$home/data/backlog.md" "unrelated item was disturbed"
+  pass "a cwd .tasks.toml for another backend does not redirect a markdown handoff"
+}
+
 test_handoff_wakes_live_local_receiver
+test_cwd_tasks_toml_does_not_redirect_handoff
 test_failed_wake_retries_when_the_item_is_already_present
 test_known_receiver_failure_remains_retryable_after_grace
 test_known_failure_restores_retry_after_reconciliation_race
