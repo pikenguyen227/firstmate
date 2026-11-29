@@ -1,0 +1,26 @@
+tests/fm-backend-zellij.test.sh
+  s_e4fa28133a0de6::t_6e68f99176ea22 1185,1417
+docs/verification/runtime-backends.md
+  s_e4fa28133a0de6::t_6e68f99176ea22 818-819
+bin/fm-composer-lib.sh
+  s_e4fa28133a0de6::t_6e68f99176ea22 502-509,511
+tests/fm-composer-lib.test.sh
+  s_e4fa28133a0de6::t_6e68f99176ea22 956-957,989-1001,1024-1043
+  s_e4fa28133a0de6::t_775c97359d9802 1044
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c3d9f4f2c5a7dd676bbcc1ef31313922852da03",
+  "prompts": {},
+  "sessions": {
+    "s_e4fa28133a0de6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9a5c675-96aa-4143-ad66-7e94f5d05259",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
