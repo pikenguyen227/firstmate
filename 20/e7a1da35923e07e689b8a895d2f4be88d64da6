@@ -1,0 +1,33 @@
+docs/verification/runtime-backends.md
+  s_e4fa28133a0de6::t_d2402419122d19 818-820,1547
+tests/fm-task-inbox.test.sh
+  s_e4fa28133a0de6::t_47705bf051e2b8 388-422,424,427-480,899
+  s_e4fa28133a0de6::t_d2402419122d19 423,425-426
+bin/fm-task-inbox-lib.sh
+  s_e4fa28133a0de6::t_b58e1f18357c05 334-335,339,343,353-355
+  s_e4fa28133a0de6::t_3e7328b17b70b1 329-333,336-338,340-342,344-345,347-348,352
+bin/fm-composer-lib.sh
+  s_e4fa28133a0de6::t_d2402419122d19 1297
+  s_e4fa28133a0de6::t_33f23a49d15f3a 60-63,142-144,484-495,498-554,841-842,968-970,977,1246,1295-1296,1621,1630-1631,1699,1714-1715
+tests/fm-backend-zellij.test.sh
+  s_e4fa28133a0de6::t_47705bf051e2b8 1168-1231,1419-1420
+tests/fm-composer-lib.test.sh
+  s_e4fa28133a0de6::t_d2402419122d19 1034
+  s_e4fa28133a0de6::t_47705bf051e2b8 954-955,976-986,1009-1011,1015-1033,1035-1050
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20e7a1da35923e07e689b8a895d2f4be88d64da6",
+  "prompts": {},
+  "sessions": {
+    "s_e4fa28133a0de6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9a5c675-96aa-4143-ad66-7e94f5d05259",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
