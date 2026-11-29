@@ -815,7 +815,8 @@ Codex draws its composer as background-filled rows (`48;2;45;45;45`) holding a b
 The fleet reported the same composer drawn with no `›` on the placeholder row, while idle and empty; that glyph-less shape was not reproduced on this machine and is pinned from the reported description.
 Before the fix that row was no composer shape, so the cursorless bottom-most rule selected the transcript's `›` row and answered `pending`, which skipped every steering doorbell and refused every relaunch.
 Removing the `›` from the real 0.172.0 render reproduced that `pending`; after the fix the same screen, with or without the esc hint, reads `empty` under the Herdr and Zellij styled profiles and with a tmux cursor on the placeholder row, and `unknown` from a plain capture.
-The container proof for the glyph-less row is the composer's own block in the styled capture: background-filled input rows between two blank background-filled padding rows, directly above the footer run.
+The container proof for the glyph-less row is the composer's own block in the styled capture: background-filled input rows between two background-filled padding rows, directly above the footer run.
+A padding row is blank or holds only braille starfield cells, as the codex 0.154 capture above draws them.
 A dim transcript row reading exactly the placeholder carries no such block and is never the composer, and a draft typed into the glyph-less block reads `pending` and is what the composer-content read returns.
 `test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (`pending`, and extracted as the draft), the placeholder words typed at normal intensity (`pending`), a dim placeholder row outside the composer block (never `empty`), and the unchanged `›` composer.
 

@@ -953,6 +953,8 @@ test_matrix_codex_glyphless_placeholder_composer() {
   local screen screen_hint screen_old screen_typed screen_typed_nog screen_words screen_noplace plain
   local dim_words wrapped screen_dim_typed screen_dim_prompt screen_nofill screen_stale
   local screen_typed_only screen_wrapped out
+  local sbg star_above star_below star_glyphless star_typed
+  local screen_star screen_star_typed screen_star_dim screen_star_norow
   transcript="${ESC}[0;1;2;48;2;55;55;55m› ${tbg}Reply with just the word ok and nothing else.${ESC}[0m"$'\n'"${tbg}${ESC}[0m"$'\n'"${ESC}[0;2m• ${ESC}[0mok${ESC}[0m"
   worked="${ESC}[0;2m  Worked for 9s • 08:42${ESC}[0m"
   top="${cbg}${ESC}[0m"
@@ -984,6 +986,19 @@ test_matrix_codex_glyphless_placeholder_composer() {
   screen_stale="$transcript"$'\n'"$top"$'\n'"$glyphless"$'\n'"$bottom"$'\n\n'"${ESC}[0m• still working on it${ESC}[0m"$'\n\n'"$status"$'\n'"$shortcuts"
   screen_typed_only="$worked"$'\n\n'"$top"$'\n'"$typed_glyphless"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
   screen_wrapped="$transcript"$'\n'"$worked"$'\n\n'"$top"$'\n'"$wrapped"$'\n'"$bottom"$'\n'"$status"$'\n'"$shortcuts"
+  # The same composer with codex's braille starfield animating on it: the
+  # padding rows are the real codex-cli 0.154.0 Herdr rows of
+  # test_matrix_codex_idle_starfield_furniture, byte for byte, and the input
+  # row is that capture's placeholder row with the `›` removed.
+  sbg="${ESC}[48;2;57;57;57m"
+  star_above="${ESC}[0m${sbg}                         ${ESC}[0m$(codex_cell 82 ⢀)${sbg}      ${ESC}[0m$(codex_cell 136 ⠂)${sbg} ${ESC}[0m$(codex_cell 163 ⠄)${sbg}     ${ESC}[0m$(codex_cell 118 ⠈)"
+  star_below="${ESC}[0m${sbg}        ${ESC}[0m$(codex_cell 101 ⠐)${sbg}    ${ESC}[0m$(codex_cell 111 ⠄)${sbg}   ${ESC}[0m$(codex_cell 165 ⠠)${sbg}  ${ESC}[0m$(codex_cell 121 ⢀)$(codex_cell 122 ⠠)$(codex_cell 81 ⡀)$(codex_cell 150 ⠄⠂)"
+  star_glyphless="${ESC}[0m${sbg}  ${ESC}[0m${ESC}[2m${sbg}Ask Codex to do anything${ESC}[0m$(codex_cell 117 ⡀)${sbg}  ${ESC}[0m$(codex_cell 88 ⠈)${sbg}       ${ESC}[0m$(codex_cell 156 ⠂)"
+  star_typed="${ESC}[0m${sbg}  hello draft${ESC}[0m"
+  screen_star="$transcript"$'\n'"$worked"$'\n\n'"$star_above"$'\n'"$star_glyphless"$'\n'"$star_below"$'\n'"$status"$'\n'"$shortcuts"
+  screen_star_typed="$transcript"$'\n'"$worked"$'\n\n'"$star_above"$'\n'"$star_typed"$'\n'"$star_below"$'\n'"$status"$'\n'"$shortcuts"
+  screen_star_dim="$transcript"$'\n'"$dim_words"$'\n\n'"$star_above"$'\n'"$star_typed"$'\n'"$star_below"$'\n'"$status"$'\n'"$shortcuts"
+  screen_star_norow="$transcript"$'\n'"$dim_words"$'\n\n'"$star_above"$'\n'"$star_below"$'\n'"$status"$'\n'"$shortcuts"
 
   # NON-VACUOUSNESS: the composer row really carries no agent glyph, and the
   # transcript's bright `›` row above it really is the fallback that reads
@@ -1005,6 +1020,27 @@ test_matrix_codex_glyphless_placeholder_composer() {
   assert_screen "codex glyph-less empty composer plus esc hint on herdr" empty "$CAPS_STYLED" "$screen_hint"
   assert_screen "codex glyph-less empty composer plus esc hint on zellij" empty "$CAPS_STYLED_NOID" "$screen_hint"
   assert_screen "codex glyph-less empty composer plus esc hint on tmux" empty "$CAPS_TMUX" "$screen_hint" 6
+
+  # The starfield on the padding rows is furniture, not content: the block is
+  # still the composer, so the idle placeholder reads empty. NON-VACUOUSNESS:
+  # those padding rows really are non-blank until the braille is set aside.
+  plain=$(printf '%s\n' "$star_above" | fm_composer_strip_ansi)
+  fm_composer_normalize_trim_var plain
+  [ -n "$plain" ] || fail "fixture drift: the starfield padding row must carry braille cells"
+  assert_screen "codex glyph-less empty composer under a starfield on herdr" empty "$CAPS_STYLED" "$screen_star"
+  assert_screen "codex glyph-less empty composer under a starfield on zellij" empty "$CAPS_STYLED_NOID" "$screen_star"
+  assert_screen "codex glyph-less empty composer under a starfield on tmux" empty "$CAPS_TMUX" "$screen_star" 6
+  # The refusals hold under the same starfield: a draft is pending and is what
+  # extraction returns, a dim transcript row reading the placeholder never
+  # outranks it, and two starfield rows with no input row between them are no
+  # composer at all.
+  assert_screen "codex glyph-less draft under a starfield on herdr" pending "$CAPS_STYLED" "$screen_star_typed"
+  assert_screen "codex glyph-less draft under a starfield on tmux" pending "$CAPS_TMUX" "$screen_star_typed" 6
+  assert_screen "dim placeholder words above a starfield draft on herdr" pending "$CAPS_STYLED" "$screen_star_dim"
+  assert_screen "dim placeholder words above a starfield draft on zellij" pending "$CAPS_STYLED_NOID" "$screen_star_dim"
+  assert_screen "starfield rows with no input row on herdr" pending "$CAPS_STYLED" "$screen_star_norow"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen_star_typed")
+  [ "$out" = 'hello draft' ] || fail "expected the glyph-less draft under a starfield, got '$out'"
 
   # New composer with typed text: pending with the glyph, and pending without
   # it - the background-filled block is the container proof, so the verdict

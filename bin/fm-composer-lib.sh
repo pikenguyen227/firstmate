@@ -499,14 +499,16 @@ FM_COMPOSER_GLYPHLESS_PLACEHOLDER='Ask Codex to do anything'
 # glyph-less composer in a STYLED <screen>, or -1. The proof is the composer's
 # own block, read upward from the bottom of the capture: trailing blank rows,
 # the footer run drawn directly beneath the composer (status line, shortcut or
-# `esc again to edit previous message` hint), a blank background-filled padding
-# row, the background-filled input rows, and a blank background-filled padding
-# row above them. The row printed is the first input row; rows beneath it are
-# its wrap region. Anything else - a row with no fill, a filled row that is not
-# the last block above the footer - is not this shape, so a transcript row can
-# never stand in for the composer.
+# `esc again to edit previous message` hint), a background-filled padding row,
+# the background-filled input rows, and a background-filled padding row above
+# them. A padding row is blank once codex's braille starfield cells
+# (fm_composer_strip_braille) are set aside, so a row holding only those cells
+# is padding and never an input row. The row printed is the first input row;
+# rows beneath it are its wrap region. Anything else - a row with no fill, a
+# filled row that is not the last block above the footer - is not this shape,
+# so a transcript row can never stand in for the composer.
 _fm_composer_glyphless_composer_row() {  # <styled-screen> -> row on stdout
-  printf '%s\n' "$1" | LC_ALL=C awk -v esc="$(printf '\033')" '
+  printf '%s\n' "$1" | fm_composer_strip_braille | LC_ALL=C awk -v esc="$(printf '\033')" '
     function sets_background(params,   a, k, p, code, on) {
       on = 0
       k = split(params, a, ";")
