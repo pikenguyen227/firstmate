@@ -91,6 +91,7 @@ me=$(fm_session_lock_anchor_pid) || {
   fi
   exit 1
 }
+RECLAIMED_FROM=
 probe=$(mktemp "$STATE/.lock-write.XXXXXX" 2>/dev/null) || {
   echo "error: cannot write session lock; operate read-only until resolved" >&2
   exit 1
@@ -302,6 +303,10 @@ if [ -e "$LOCK" ] || [ -L "$LOCK" ]; then
       refuse_live_owner "$old"
     fi
   fi
+  if [ -z "$REANCHOR" ] && [ "$old" != "$me" ] && fm_harness_pid_alive "$old" \
+    && fm_session_lock_owner_reclaimable "$STATE"; then
+    RECLAIMED_FROM="$old $(fm_session_lock_recorded_session_id "$STATE" 2>/dev/null || true)"
+  fi
 fi
 # The sidecar goes first: a fresh pid beside a previous session's id would let
 # that session's resume own this lock. If the sidecar changes before line 1 is
@@ -380,4 +385,7 @@ if [ -z "$REANCHOR" ] && [ "${old:-}" != "$me" ]; then
 fi
 release_lease_lock
 release_claim_lock
+if [ -n "$RECLAIMED_FROM" ]; then
+  echo "lock reclaimed: pid ${RECLAIMED_FROM%% *} is a Claude process that runs no conversation, not recorded session ${RECLAIMED_FROM#* }"
+fi
 echo "lock acquired: harness pid $me"
