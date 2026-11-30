@@ -25,14 +25,6 @@ TEARDOWN="$ROOT/bin/fm-teardown.sh"
 HARNESS="$ROOT/bin/fm-harness.sh"
 TMP_ROOT=$(fm_test_tmproot fm-muse-harness)
 
-make_named_bash() {  # <path>
-  if [ "$(uname -s)" = Darwin ]; then
-    ln -s "$(command -v bash)" "$1"
-  else
-    cp "$(command -v bash)" "$1"
-  fi
-}
-
 # --- session-log fixtures ---------------------------------------------------
 
 # muse_log_metadata <workspace-root>: the first record of every session log,
@@ -130,7 +122,7 @@ esac
 exit 0
 SH
   chmod +x "$fakebin/tmux"
-  make_named_bash "$fakebin/muse-bin-test-version"
+  cp "$(command -v bash)" "$fakebin/muse-bin-test-version"
   cat > "$fakebin/muse" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -191,7 +183,7 @@ run_muse_spawn() {  # <home> <proj> <wt> <fakebin> <id> [extra args...]
 # The installed muse launcher execs a VERSION-SUFFIXED binary
 # (~/.local/bin/muse-bin-<version>), so the name in the process tree changes on
 # every auto-update. Detection must follow a real running process rather than a
-# string, so each case launches a Bash process under that name and asks
+# string, so each case launches an actual renamed executable and asks
 # fm-harness.sh from a child of it.
 #
 # The foreign env markers, including Cursor's, are cleared because muse is
@@ -207,7 +199,7 @@ test_detects_versioned_process_ancestor() {
   dir="$TMP_ROOT/detect"
   mkdir -p "$dir"
   for bin in muse-bin-0.1.0-R708.1 muse-bin-9.9.9-RZZZ.9 muse; do
-    make_named_bash "$dir/$bin"
+    cp "$(command -v bash)" "$dir/$bin"
     out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS \
       -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI \
       "$dir/$bin" -c "r=\$(\"$HARNESS\"); printf '%s' \"\$r\"")
@@ -223,7 +215,7 @@ test_detection_is_anchored() {
   dir="$TMP_ROOT/detect-neg"
   mkdir -p "$dir"
   for bin in musescore amuse notmuse-bin muse-binary muse-bind; do
-    make_named_bash "$dir/$bin"
+    cp "$(command -v bash)" "$dir/$bin"
     out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS \
       -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI \
       "$dir/$bin" -c "r=\$(\"$HARNESS\"); printf '%s' \"\$r\"")

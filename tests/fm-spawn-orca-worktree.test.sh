@@ -796,10 +796,7 @@ EOF
 # private socket and synthetic environment catch corruption the stub cannot.
 test_orca_source_preserves_values_without_utf8_locale() {
   local real_tmux case_dir
-  real_tmux=$(command -v tmux) || {
-    printf '# skip: tmux is unavailable; CI exercises the Orca source locale regression\n'
-    return 0
-  }
+  real_tmux=$(command -v tmux) || fail "tmux is required for the Orca source locale regression"
   case_dir=$(TMPDIR=/tmp fm_test_tmproot oenv)
   if ! python3 - "$real_tmux" "$case_dir" "$ROOT/bin/backends/orca.sh" <<'PY'
 import os, pathlib, shlex, shutil, subprocess, sys

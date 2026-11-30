@@ -176,9 +176,10 @@ test_local_secondmate_leases_from_its_own_pool() {
   local id=lease-secondmate-pool dir out status root
   dir=$(make_lease_case "$id")
   mkdir -p "$dir/parent-home/state"
+  printf '%s\n' "$id" > "$dir/home/.fm-secondmate-home"
   printf 'schema=fm-secondmate-parent.v1\nroute=local\nparent_home=%s\n' \
     "$dir/parent-home" > "$dir/home/.fm-secondmate-parent"
-  root=$(FM_HOME="$dir/home" /bin/bash -c '. "$1" && fm_treehouse_spawn_root "$2"' \
+  root=$(FM_HOME="$dir/home" HOME="$dir/user-home" /bin/bash -c '. "$1" && fm_treehouse_spawn_root "$2"' \
     _ "$ROOT/bin/fm-wake-lib.sh" "$dir/home")
   [ -n "$root" ] || fail "a local secondmate spawn root was empty"
   out=$(run_lease_spawn "$dir" "$id")

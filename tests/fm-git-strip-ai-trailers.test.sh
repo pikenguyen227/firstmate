@@ -278,11 +278,7 @@ test_unresolvable_project_hookspath_still_refuses() {
   git -C "$repo" add README.md
   git -C "$repo" config core.hooksPath '~fm-no-such-user-6171/hooks'
   hooks="$TMP_ROOT/hooks-unresolvable"
-  if ! err=$("$STRIP" install "$hooks" "$repo" 2>&1); then
-    assert_contains "$err" 'failed to expand user dir' "install refused for an unrelated reason"
-    pass "Git refuses an unresolvable core.hooksPath before hook install"
-    return 0
-  fi
+  "$STRIP" install "$hooks" "$repo" || fail "install should succeed with an unresolvable core.hooksPath"
   head=$(git -C "$repo" rev-parse HEAD)
   err=$(with_hooks_env "$hooks" git -C "$repo" commit -q -m 'fix: unresolvable hooksPath' 2>&1) &&
     fail "a commit succeeded although the repository's hooks directory cannot be resolved"
@@ -293,24 +289,20 @@ test_unresolvable_project_hookspath_still_refuses() {
 }
 
 test_valueless_project_hookspath_still_refuses() {
-  local repo hooks head head_ref err
+  local repo hooks head err
   repo="$TMP_ROOT/valueless-hookspath"
   make_repo "$repo"
   hooks="$TMP_ROOT/hooks-valueless"
   "$STRIP" install "$hooks" "$repo" || fail "install should succeed before the valueless key is written"
   head=$(git -C "$repo" rev-parse HEAD)
-  head_ref=$(git -C "$repo" symbolic-ref HEAD)
   printf 'note\n' >>"$repo/README.md"
   git -C "$repo" add README.md
   printf '[core]\n\thooksPath\n' >>"$repo/.git/config"
   err=$(with_hooks_env "$hooks" git -C "$repo" commit -q -m 'fix: valueless hooksPath' 2>&1) &&
     fail "a commit succeeded although core.hooksPath has no value"
-  case "$err" in
-    *"refusing to skip its pre-commit hook"*|*"missing value for 'core.hookspath'"*) ;;
-    *) fail "the invalid hooksPath was not refused: $err" ;;
-  esac
+  assert_contains "$err" "refusing to skip its pre-commit hook" "the refusal did not name the skipped hook"
   assert_equals 1 "$(printf '%s\n' "$err" | grep -c "missing value for 'core.hookspath'")" "git's lookup error was not shown exactly once"
-  assert_equals "$head" "$(cat "$repo/.git/$head_ref")" "a refused commit still moved HEAD"
+  assert_equals "$head" "$(git -C "$repo" -c core.hooksPath=x rev-parse HEAD)" "a refused commit still moved HEAD"
   pass "a valueless project core.hooksPath still refuses the commit"
 }
 
@@ -545,6 +537,7 @@ test_push_guard_install_runs_the_guard_before_chaining() {
 }
 
 test_cursor_trailer_does_not_reach_the_commit_object
+test_model_name_trailer_is_stripped_whatever_harness_ran_it
 test_commandcode_trailer_is_stripped
 test_human_coauthor_is_kept
 test_human_at_a_vendor_domain_is_kept

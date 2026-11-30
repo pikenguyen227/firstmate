@@ -15,6 +15,7 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-spawn-secondmate-pool)
+export XDG_STATE_HOME="$TMP_ROOT/user-state"
 
 make_pool_fakebin() {
   local dir=$1 fakebin
@@ -99,6 +100,7 @@ make_mate_home() {  # <case-dir> <route>
   local case_dir=$1 route=$2 mate
   mate="$case_dir/mate-home"
   fm_test_spawn_home "$mate" claude
+  printf '%s\n' 'mate-pool' > "$mate/.fm-secondmate-home"
   git clone --quiet "file://$case_dir/origin.git" "$mate/projects/project"
   if [ "$route" = local ]; then
     printf 'schema=fm-secondmate-parent.v1\nroute=local\nparent_home=%s\n' \
@@ -221,67 +223,63 @@ test_root_home_keeps_the_default_pool() {
   pass "a root-home spawn keeps Treehouse's default pool"
 }
 
-test_remote_seeded_home_keeps_the_default_pool() {
-  local case_dir id out status mate
+test_remote_seeded_home_uses_its_own_pool() {
+  local case_dir id out status mate root
   case_dir="$TMP_ROOT/remote-mate"
   id='remote-pool-default-s3'
   make_pool_fakebin "$case_dir/fake" >/dev/null
   make_main_home "$case_dir"
   make_mate_home "$case_dir" remote
   mate="$case_dir/mate-home"
+  root=$(spawn_root_for "$mate")
 
   out=$(run_pool_spawn "$case_dir" "$mate" "$id")
   status=$?
-  [ "$(cat "$case_dir/treehouse.log")" = "treehouse get" ] \
-    || fail "a remote-seeded home, the root of its own machine, left the default pool: $(cat "$case_dir/treehouse.log")"
-  [ ! -e "$mate/state/treehouse" ] || fail "a remote-seeded home created a home-scoped pool root"
-  [ "$status" -ne 0 ] || fail "the shared default slot here belongs to another clone and must still be refused"
-  assert_contains "$out" "not a worktree of project" \
-    "a slot of another clone was not refused by the worktree-of-project check"
-  pass "a remote-seeded home keeps the default pool and the worktree-of-project check stays intact"
+  expect_code 0 "$status" "a remote-seeded home should launch from its own pool"
+  [ "$(cat "$case_dir/treehouse.log")" = "treehouse --root '$root' get" ] \
+    || fail "a remote-seeded home did not use its per-home pool: $(cat "$case_dir/treehouse.log")"
+  pass "a remote-seeded home uses its own pool on its machine"
 }
 
 test_relative_treehouse_root_is_ignored() {
-  local case_dir mate home_real user root
+  local case_dir mate home_real root
   case_dir="$TMP_ROOT/relative-root"
   make_main_home "$case_dir"
   make_mate_home "$case_dir" local
   mate="$case_dir/mate-home"
-  user="$case_dir/user-home"
-  mkdir -p "$user"
   home_real=$(CDPATH='' cd -- "$mate" && pwd -P)
-  root=$(HOME="$user" TREEHOUSE_ROOT=. spawn_root_for "$mate")
+  root=$(TREEHOUSE_ROOT=. spawn_root_for "$mate")
   [ -n "$root" ] || fail "a relative TREEHOUSE_ROOT left the spawn root empty"
   case "$root" in
-    "$user/.treehouse/fm-secondmate/"*) ;;
+    "$XDG_STATE_HOME/firstmate/treehouse-pools/"*) ;;
     *) fail "relative TREEHOUSE_ROOT was not ignored: $root" ;;
   esac
   case "$root" in
     "$home_real"|"$home_real"/*) fail "ignored relative TREEHOUSE_ROOT still sat under the home: $root" ;;
   esac
-  pass "a relative TREEHOUSE_ROOT is ignored in favor of \$HOME/.treehouse"
+  pass "a relative TREEHOUSE_ROOT does not override the per-home pool"
 }
 
-test_treehouse_root_under_the_home_is_refused() {
-  local case_dir mate root status
+test_treehouse_root_under_the_home_is_ignored() {
+  local case_dir mate root
   case_dir="$TMP_ROOT/under-home-root"
   make_main_home "$case_dir"
   make_mate_home "$case_dir" local
   mate="$case_dir/mate-home"
   mkdir -p "$mate/inside"
-  root=
-  status=0
-  root=$(TREEHOUSE_ROOT="$mate/inside" spawn_root_for "$mate") || status=$?
-  [ "$status" -ne 0 ] || fail "absolute TREEHOUSE_ROOT under the home was accepted: $root"
-  [ -z "$root" ] || fail "a refused spawn root still printed: $root"
-  pass "an absolute TREEHOUSE_ROOT under the home is refused"
+  root=$(TREEHOUSE_ROOT="$mate/inside" spawn_root_for "$mate")
+  case "$root" in
+    "$XDG_STATE_HOME/firstmate/treehouse-pools/"*) ;;
+    *) fail "TREEHOUSE_ROOT placed the pool under the home: $root" ;;
+  esac
+  pass "TREEHOUSE_ROOT cannot place the pool under a home"
 }
 
 test_local_secondmate_pool_root_is_outside_the_home
 test_relative_treehouse_root_is_ignored
-test_treehouse_root_under_the_home_is_refused
+test_treehouse_root_under_the_home_is_ignored
 test_local_secondmate_spawns_from_its_own_clone_pool
 test_root_home_keeps_the_default_pool
-test_remote_seeded_home_keeps_the_default_pool
+test_remote_seeded_home_uses_its_own_pool
 
 echo "# all fm-spawn-secondmate-pool tests passed"

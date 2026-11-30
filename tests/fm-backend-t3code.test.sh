@@ -613,7 +613,7 @@ test_daemon_unconfirmed_digest_is_frozen_and_retried_verbatim() {
   t3_world_set 'w.dropReplyTools = { t3_thread_send: 1 }'
   got=$(t3_run '
     . "$0/bin/fm-supervise-daemon.sh"
-    FM_SUPERVISOR_TARGET=thread-live FM_SUPERVISOR_BACKEND=t3code FM_DAEMON_PRIMARY_HARNESS=codex
+    FM_SUPERVISOR_TARGET=thread-live FM_SUPERVISOR_BACKEND=t3code FM_DAEMON_PRIMARY_HARNESS=kimi
     afk_enter "$1"
     escalate_add "$1" "event-one"
     escalate_add "$1" "event-two"
@@ -658,7 +658,7 @@ test_frozen_flush_keeps_the_next_generation_arrival() {
   t3_world_set 'w.dropTools = { t3_thread_send: 1 }'
   got=$(t3_run '
     . "$0/bin/fm-supervise-daemon.sh"
-    FM_SUPERVISOR_TARGET=thread-live FM_SUPERVISOR_BACKEND=t3code FM_DAEMON_PRIMARY_HARNESS=codex
+    FM_SUPERVISOR_TARGET=thread-live FM_SUPERVISOR_BACKEND=t3code FM_DAEMON_PRIMARY_HARNESS=kimi
     afk_enter "$1"
     escalate_add "$1" "event-one"
     escalate_flush "$1"; printf "first=%s\n" "$?"
@@ -896,7 +896,8 @@ test_native_restart_rearms_undelivered_stale_warning() {
     printf 'working: waiting for results\n' > "$state/worker.status"
     (
       export FM_HOME="$home" FM_STATE_OVERRIDE="$state" FM_CONFIG_OVERRIDE="$CONFIG"
-      export FM_TEST_HARNESS=grok
+      # Use a supported pane-delivered primary for this direct-inject case.
+      export FM_TEST_HARNESS=kimi FM_DAEMON_PRIMARY_HARNESS=kimi
       export FM_ESCALATE_BATCH_SECS=999999 FM_STALE_ESCALATE_SECS=5 FM_MAX_DEFER_SECS=0
       "$ROOT/bin/fm-afk-launch.sh" enter --words 'supervise pending work' >/dev/null \
         && "$ROOT/bin/fm-afk-launch.sh" start-native || exit 1

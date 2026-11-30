@@ -393,13 +393,8 @@ test_cursor_marker_outranks_inherited_claudecode() {
   local tree_dir
   tree_dir="$TMP_ROOT/marker-ordering-trees"
   mkdir -p "$tree_dir"
-  if [ "$(uname -s)" = Darwin ]; then
-    ln -s "$(command -v bash)" "$tree_dir/cursor-agent"
-    ln -s "$(command -v bash)" "$tree_dir/claude"
-  else
-    cp "$(command -v bash)" "$tree_dir/cursor-agent"
-    cp "$(command -v bash)" "$tree_dir/claude"
-  fi
+  cp "$(command -v bash)" "$tree_dir/cursor-agent"
+  cp "$(command -v bash)" "$tree_dir/claude"
   out=$(env -u CLAUDECODE "$tree_dir/cursor-agent" -c \
     "r=\$(CURSOR_AGENT=1 \"$HARNESS\"); printf '%s' \"\$r\"")
   [ "$out" = cursor ] || fail "a real cursor-agent ancestor must detect cursor, got '$out'"

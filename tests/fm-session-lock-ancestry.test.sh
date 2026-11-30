@@ -1701,6 +1701,23 @@ lock_names_pid() {  # <state> <pid>
   bash -c '. "$1" && fm_session_lock_names_pid "$2" "$3"' _ "$LIB" "$1" "$2"
 }
 
+# Readers that held the old line-1 pid must still recognize the session after
+# its lock is re-anchored to the model loop, while an unrelated pid is refused.
+test_reanchored_reader_accepts_only_the_recorded_previous_pid() {
+  local dir state
+  dir="$TMP_ROOT/reanchored-reader"
+  state="$dir/state"
+  mkdir -p "$state"
+  printf '4202\n' > "$state/.lock"
+  printf '4201 4202\n' > "$state/.lock-reanchor"
+  lock_names_pid "$state" 4201 || fail "a reader's captured pid was rejected after re-anchor"
+  lock_names_pid "$state" 4202 || fail "the current lock pid was rejected after re-anchor"
+  if lock_names_pid "$state" 4203; then
+    fail "an unrelated pid was accepted after re-anchor"
+  fi
+  pass "session-lock: re-anchored readers accept only the current and recorded prior pid"
+}
+
 reclaimable() {  # <fakebin> <state>
   lib_eval "$1" "fm_session_lock_owner_reclaimable '$2'"
 }
@@ -2067,6 +2084,7 @@ test_same_session_confirmation_does_not_steal_after_wait
 test_failed_lock_write_restores_previous_sidecar
 test_failed_lock_write_removes_new_sidecar_when_none_existed
 test_verified_reclaim_keeps_new_sidecar
+test_reanchored_reader_accepts_only_the_recorded_previous_pid
 test_reanchor_keeps_task_leases_live
 test_reanchor_keeps_autoarm_midturn_healthy
 test_omp_daemon_worker_is_never_the_session

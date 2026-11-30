@@ -384,7 +384,7 @@ fm-harness-adapter-instructions-live-e2e.test.sh|\
     fm-launch-prompt-signals-live-e2e.test.sh|fm-backend-t3code-live-e2e.test.sh|\
     fm-backend-t3code-pr-tools-live-e2e.test.sh|\
     fm-pi-seeded-home-trust-live-e2e.test.sh|\
-    fm-herdr-version-floor-live-e2e.test.sh|\
+    fm-herdr-version-floor-live-e2e.test.sh|fm-spawn-pool-per-home-live-e2e.test.sh|\
     fm-herdr-projected-cd-live-e2e.test.sh|\
     fm-herdr-pi-stale-registration-live-e2e.test.sh|\
     fm-worker-account-live-e2e.test.sh|\
@@ -415,7 +415,7 @@ fm-harness-adapter-instructions-live-e2e.test.sh|\
     fm-worker-account.test.sh|\
     fm-git-strip-ai-trailers.test.sh|\
     fm-trace-context-spawn.test.sh|fm-spawn-worktree-settle.test.sh|\
-    fm-spawn-secondmate-pool.test.sh|\
+    fm-spawn-secondmate-pool.test.sh|fm-spawn-pool-per-home.test.sh|\
     fm-spawn-compact-adviser-disable.test.sh|\
     fm-spawn-compact-adviser-disable-remote.test.sh|\
     fm-project-capacity.test.sh|fm-lane-capacity-integration.test.sh|\
@@ -706,17 +706,16 @@ is_proven_isolated_script() {
 # and other unproven work stays here. Derived rather than enumerated so a newly added test
 # lands here by default instead of falling out of every lane.
 list_portable_serial() {
-  local s base fam
+  local s base fam proven
+  proven=$'\n'"$(list_proven_isolated)"$'\n'
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    base=$(basename "$s")
+    base=${s##*/}
     fam=$(family_for_basename "$base")
     if [ "$fam" = "real-herdr-gated" ]; then
       continue
     fi
-    if is_proven_isolated_script "$s"; then
-      continue
-    fi
+    case "$proven" in *$'\n'"$s"$'\n'*) continue ;; esac
     printf '%s\n' "$s"
   done < <(all_repo_tests)
 }
@@ -799,10 +798,11 @@ portable_serial_assignments() {
     loads[best]=$((best_load + ms))
     printf '%s\t%s\n' "$best" "$script"
   done < <(
-    while IFS= read -r script; do
-      [ -n "$script" ] || continue
-      printf '%s\t%s\n' "$(portable_serial_weight_for "$script")" "$script"
-    done < <(list_portable_serial) | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2
+    awk -v fallback="$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS" '
+      FILENAME == ARGV[1] { if (NF >= 2) hint[$1] = $2; next }
+      NF { print (($1 in hint) ? hint[$1] : fallback) "\t" $1 }
+    ' <(portable_serial_weight_hints) <(list_portable_serial) \
+      | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2
   )
 }
 
@@ -1923,7 +1923,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --proven-isolated)
       [ -z "$MODE" ] || die "only one selection mode is allowed"
-      MODE=proven-isolated
+      MODE='proven-isolated'
       shift
       ;;
     --changed)

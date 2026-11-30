@@ -40,11 +40,12 @@ case "$*" in
 esac
 case "${1:-}" in
   display-message) printf 'firstmate\n'; exit 0 ;;
-  list-windows) exit 0 ;;
+  list-windows) [ ! -f "$pane.windows" ] || cat "$pane.windows"; exit 0 ;;
   new-window|new-session)
     prev=
     for a in "$@"; do
       [ "$prev" != "-c" ] || printf '%s\n' "$a" > "$pane"
+      [ "$prev" != "-n" ] || printf '%s\n' "$a" >> "$pane.windows"
       prev=$a
     done
     exit 0
@@ -162,6 +163,7 @@ git clone --quiet --bare "$CASE/seed/app" "$CASE/app.git"
 
 make_contract_home() {  # <home> [secondmate-id]
   fm_test_spawn_home "$1" claude
+  printf 'manual\n' > "$1/config/backlog-backend"
   printf '@AGENTS.md\n' > "$1/CLAUDE.md"
   printf '# supervisor contract\n' > "$1/AGENTS.md"
   [ -z "${2:-}" ] || printf '%s\n' "$2" > "$1/.fm-secondmate-home"

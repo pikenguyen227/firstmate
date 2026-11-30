@@ -551,9 +551,7 @@ writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
 const mod = await import(pathToFileURL(process.env.PLUGIN).href);
 mod.default(pi);
 await tool.execute("initial-arm", {}, undefined, undefined, {});
-for (let i = 0; i < 100 && prompts.length < 1; i += 1) {
-  await new Promise((resolve) => setTimeout(resolve, 100));
-}
+await new Promise((resolve) => setTimeout(resolve, 1200));
 const rows = existsSync(process.env.FM_ARM_LOG)
   ? readFileSync(process.env.FM_ARM_LOG, "utf8").trim().split("\n")
   : [];
@@ -809,7 +807,7 @@ writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
 const mod = await import(pathToFileURL(process.env.PLUGIN).href);
 mod.default(pi);
 await tool.execute("initial-delayed-drain-arm", {}, undefined, undefined, {});
-for (let i = 0; i < 1000 && !prompt; i += 1) {
+for (let i = 0; i < 100 && !prompt; i += 1) {
   await new Promise((resolve) => setTimeout(resolve, 10));
 }
 let failure = "";

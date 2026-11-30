@@ -123,11 +123,6 @@ with_blind_ancestry() {  # <fakebin> [VAR=VAL ...]
 named_bin() {  # <dir> <name>
   mkdir -p "$1"
   cp "$(command -v bash)" "$1/$2"
-  # macOS kills a renamed copy of the system Bash until it has a valid local
-  # signature; the test needs the process name to match the harness.
-  if [ "$(uname -s)" = Darwin ]; then
-    codesign --force --sign - "$1/$2" >/dev/null 2>&1 || fail "could not sign copied Bash fixture"
-  fi
   printf '%s\n' "$1/$2"
 }
 

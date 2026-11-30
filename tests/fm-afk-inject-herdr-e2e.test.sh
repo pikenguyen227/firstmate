@@ -370,17 +370,12 @@ test_scenario_a() {
   fm_backend_herdr_send_key "$SUPERVISOR_TARGET" Enter
   sleep 0.5
 
+  sleep 8
+
   grep -q 'human draft text' "$LOG_FILE" \
     || fail "Scenario A: human text not in log after submit"
-  # A loaded local suite can delay the real Herdr pane and daemon beyond one
-  # fixed eight-second sleep. Poll for delivery, with a bounded ceiling.
-  local delivery_poll=0
-  while [ "$delivery_poll" -lt 60 ] && ! grep -q 'Supervisor escalate' "$LOG_FILE"; do
-    sleep 0.5
-    delivery_poll=$((delivery_poll + 1))
-  done
   grep -q 'Supervisor escalate' "$LOG_FILE" \
-    || fail "Scenario A: digest not injected after the pane went idle: $(tail -8 "$STATE_DIR/daemon.err" 2>/dev/null)"
+    || fail "Scenario A: digest not injected after the pane went idle"
   if grep -q 'human draft text.*Supervisor escalate' "$LOG_FILE" || \
      grep -q 'Supervisor escalate.*human draft text' "$LOG_FILE"; then
     fail "Scenario A: human text and digest merged into one line (after idle)"
