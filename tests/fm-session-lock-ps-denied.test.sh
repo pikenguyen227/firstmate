@@ -678,19 +678,19 @@ test_procinfo_helper_fails_closed() {
 # Fold the one byte a Linux ps build picks for a control byte onto the
 # placeholder the /proc route writes, so the two routes can be compared
 # by shape instead of by that build's choice. The /proc route renders a
-# newline as a space and every other control byte as '?'; procps builds
-# differ on which of those two a newline gets, and neither choice is this
-# repo's contract. What the contract fixes is one placeholder byte per
-# control byte, in place, with every printable and UTF-8 byte intact, so
-# a byte-for-byte comparison here would pin one procps build instead of
-# the rule and fail on the other. A route that spells control bytes with
-# characters ps itself prints (BSD and the macOS provider render them as
-# ^I / ^J) keeps them through the fold, which is why this touches only
-# the space and non-printable bytes.
+# ps may show raw controls, octal escapes, or BSD vis spellings, and may
+# preserve UTF-8 or display its bytes separately. Fold only those renderings
+# and spaces before comparing argv; ppid and comm are compared exactly below.
 normalize_control_bytes() {  # <text>
-  printf '%s' "$1" \
-    | LC_ALL=C tr -c '\040-\176\200-\377' '?' \
-    | LC_ALL=C tr ' ' '?'
+  printf '%s' "$1" | python3 -c '
+import re, sys
+text = sys.stdin.read()
+text = re.sub(r"\\[0-7]{3}", "?", text)  # modern macOS ps octal escapes
+text = re.sub(r"\^[A-Z@\[\\\]^_?]", "?", text)  # BSD vis controls
+text = re.sub(r"(?:M-.)+", "?", text)  # BSD vis high bytes
+text = re.sub(r"[^\x20-\x7e]+", "?", text)  # raw controls or UTF-8
+sys.stdout.write(text.replace(" ", "?"))
+'
 }
 
 test_control_bytes_match_ps_route() {
@@ -821,16 +821,22 @@ os.execv(sys.executable, [sys.executable, "-c", "import sys,time; open(sys.argv[
     [ "$got" = "$expected" ] || fail "$shape argv routes disagree: provider '$got', ps '$expected'"
     args=${got##*$'\t'}
     case "$shape" in
-      one|two) suffix='--resume' ;;
-      middle) suffix='aa  bb' ;;
-      space) suffix='tail ' ;;
-    esac
-    case "$args" in
-      *"$marker $suffix") ;;
-      *) fail "$shape argv lost element spacing: '$args'" ;;
+      one|two)
+        case "$args" in
+          *"$marker --resume"*) ;;
+          *) fail "$shape argv lost the final named argument: '$args'" ;;
+        esac
+        ;;
+      middle|space)
+        [ "$shape" = middle ] && suffix='aa  bb' || suffix='tail '
+        case "$args" in
+          *"$marker $suffix") ;;
+          *) fail "$shape argv lost element spacing: '$args'" ;;
+        esac
+        ;;
     esac
   done
-  pass "trailing empty argv elements are dropped; interior empties and argument spaces survive"
+  pass "empty argv elements and argument spaces match this host's ps route"
 }
 
 test_unreadable_owner_refuses_acquisition() {

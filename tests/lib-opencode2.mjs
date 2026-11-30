@@ -1,8 +1,8 @@
 // Drive a V2 plugin's subscribed events with the existing Node fixture calls.
-export async function setupOpenCodePlugin(definition, { client, directory, duringSetup }) {
+export async function setupOpenCodePlugin(definition, { client, directory, duringSetup, locationShape = "project" }) {
   const listeners = [];
   const ctx = {
-    location: { project: { directory } },
+    location: locationShape === "flat" ? { directory } : { project: { directory } },
     session: {
       prompt: async ({ sessionID, text, delivery }) => {
         if (delivery !== "queue") {

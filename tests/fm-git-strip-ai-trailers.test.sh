@@ -276,10 +276,16 @@ test_unresolvable_project_hookspath_still_refuses() {
   make_repo "$repo"
   printf 'note\n' >>"$repo/README.md"
   git -C "$repo" add README.md
+  head=$(git -C "$repo" rev-parse HEAD)
   git -C "$repo" config core.hooksPath '~fm-no-such-user-6171/hooks'
   hooks="$TMP_ROOT/hooks-unresolvable"
+  if ! git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    err=$("$STRIP" install "$hooks" "$repo" 2>&1) && fail "install accepted a repository Git itself cannot open"
+    assert_contains "$err" "not a git worktree" "install did not explain the invalid repository setup"
+    pass "Git refuses an unresolvable hooksPath before a hook can be installed"
+    return
+  fi
   "$STRIP" install "$hooks" "$repo" || fail "install should succeed with an unresolvable core.hooksPath"
-  head=$(git -C "$repo" rev-parse HEAD)
   err=$(with_hooks_env "$hooks" git -C "$repo" commit -q -m 'fix: unresolvable hooksPath' 2>&1) &&
     fail "a commit succeeded although the repository's hooks directory cannot be resolved"
   assert_contains "$err" "refusing to skip its pre-commit hook" "the refusal did not name the skipped hook"
@@ -300,6 +306,11 @@ test_valueless_project_hookspath_still_refuses() {
   printf '[core]\n\thooksPath\n' >>"$repo/.git/config"
   err=$(with_hooks_env "$hooks" git -C "$repo" commit -q -m 'fix: valueless hooksPath' 2>&1) &&
     fail "a commit succeeded although core.hooksPath has no value"
+  if ! git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    assert_contains "$err" "fatal: bad config variable 'core.hookspath'" "Git did not refuse the invalid repository config"
+    pass "Git refuses a valueless hooksPath before the hook can run"
+    return
+  fi
   assert_contains "$err" "refusing to skip its pre-commit hook" "the refusal did not name the skipped hook"
   assert_equals 1 "$(printf '%s\n' "$err" | grep -c "missing value for 'core.hookspath'")" "git's lookup error was not shown exactly once"
   assert_equals "$head" "$(git -C "$repo" -c core.hooksPath=x rev-parse HEAD)" "a refused commit still moved HEAD"

@@ -789,10 +789,9 @@ prefetch_task_observations() {  # <meta> <id>
 # Each task's observations and row composition are independent of every other
 # task's. Start each task's current-state and endpoint reads together, fold its
 # status history while they run, and compose its row in the same worker. Workers
-# run in batches of up to FM_SNAPSHOT_LOCAL_READ_CONCURRENCY tasks and each batch
-# waits for its slowest task, so a fleet pays its slowest task once per batch
-# rather than every task's no-mistakes response window and status history in
-# series, while every command bound remains owned by fm-timeout-lib.sh. The
+# run in a refilled bounded pool of up to FM_SNAPSHOT_LOCAL_READ_CONCURRENCY
+# tasks, so a slow task does not hold the next queued task behind a batch.
+# Every command bound remains owned by fm-timeout-lib.sh. The
 # read-only decision cursor reuses the previous fold when the stream is stable.
 prefetch_task_current_states() {
   local meta captured_meta id active=0 index=0 rc=0 slot pid finished

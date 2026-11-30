@@ -31,6 +31,7 @@
 # session's ancestry, is rewritten to the anchor under the claim lock and then the
 # lease-command lock, and task leases recorded against the old pid move to the
 # anchor in that same section (fm_lease_rekey_holder in bin/fm-lease-lib.sh),
+# with the old and new identities recorded in state/.lock-reanchor for recovery.
 # as does a Claude auto-arm rewake bound to the old pid, under
 # state/.claude-autoarm.lock (fm_autoarm_rekey_session in bin/fm-wake-lib.sh).
 # A later /clear re-key in the same process is then still proven by ancestry
@@ -223,7 +224,7 @@ publish_lock_session_or_die() {
 # prior-session-sweep-is-finishing refusal is a takeover rule and does not
 # apply here.
 confirm_own_lock() {  # <recorded-pid>
-  local recorded pids waited=0
+  local recorded waited=0
   if [ "$CLAIM_LOCK_HELD" -ne 1 ]; then
     fm_lock_acquire_wait "$CLAIM_LOCK" --refuse-unreapable || exit 1
     CLAIM_LOCK_HELD=1

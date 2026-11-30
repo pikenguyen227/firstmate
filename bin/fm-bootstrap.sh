@@ -1576,14 +1576,15 @@ detect_local_tools() {
 }
 
 treehouse_pool_report() {
-  local root=${TREEHOUSE_ROOT:-$HOME/.treehouse} state pool records slot repo slot_root identity created_at slot_leased lease_epoch age_days owner_live pool_has_owner pool_count=0 threshold=${FM_POOL_ORPHAN_DAYS:-30} duplicate duplicate_reported seen_pair i now
+  local root=${TREEHOUSE_ROOT:-$HOME/.treehouse} fork_root="${XDG_STATE_HOME:-$HOME/.local/state}/firstmate/treehouse-pools" state pool records slot repo slot_root identity created_at slot_leased lease_epoch age_days owner_live pool_has_owner pool_count=0 threshold=${FM_POOL_ORPHAN_DAYS:-30} duplicate duplicate_reported seen_pair i now
   local -a seen_repos=() seen_pools=()
-  [ -d "$root" ] && command -v jq >/dev/null 2>&1 || return 0
+  { [ -d "$root" ] || [ -d "$fork_root" ]; } && command -v jq >/dev/null 2>&1 || return 0
   case "$threshold" in ''|*[!0-9]*) threshold=30 ;; esac
   now=$(date +%s)
   records=$(mktemp "${TMPDIR:-/tmp}/fm-pool-records.XXXXXX") || return 0
   for state in "$root"/*/treehouse-state.json \
-               "$root"/fm-secondmate/*/.treehouse/*/treehouse-state.json; do
+               "$root"/fm-secondmate/*/.treehouse/*/treehouse-state.json \
+               "$fork_root"/*/*/treehouse-state.json; do
     [ -f "$state" ] || continue
     pool_count=$((pool_count + 1))
     pool=${state%/treehouse-state.json}
@@ -1618,6 +1619,7 @@ treehouse_pool_report() {
         [ -n "$identity" ] || identity=$repo
         case "$pool" in
           */fm-secondmate/*/.treehouse/*) ;;
+          "$fork_root"/*/*) ;;
           *)
             duplicate=0
             seen_pair=0
@@ -1661,7 +1663,7 @@ treehouse_pool_report() {
         ;;
     esac
   done
-  [ "$pool_count" -eq 0 ] || echo "TREEHOUSE_POOL_REPORT: scanned $pool_count pools under $root"
+  [ "$pool_count" -eq 0 ] || echo "TREEHOUSE_POOL_REPORT: scanned $pool_count pools under $root and $fork_root"
   rm -f "$records"
 }
 

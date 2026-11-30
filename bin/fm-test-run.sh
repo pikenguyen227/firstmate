@@ -564,6 +564,8 @@ tests/fm-x-mode.test.sh
 EOF
 }
 
+PROVEN_ISOLATED_CACHE=$(list_proven_isolated)
+
 # Per-script CI duration hints, one "<path> <ms>" per line, from the committed
 # timings file. Measurement provenance and the refresh procedure are owned by
 # docs/fm-test-portable-shards.md.
@@ -696,7 +698,7 @@ is_proven_isolated_script() {
   local want=$1 line
   while IFS= read -r line; do
     [ "$line" = "$want" ] && return 0
-  done < <(list_proven_isolated)
+  done <<<"$PROVEN_ISOLATED_CACHE"
   return 1
 }
 
@@ -706,18 +708,20 @@ is_proven_isolated_script() {
 # and other unproven work stays here. Derived rather than enumerated so a newly added test
 # lands here by default instead of falling out of every lane.
 list_portable_serial() {
-  local s base fam proven
-  proven=$'\n'"$(list_proven_isolated)"$'\n'
-  while IFS= read -r s; do
-    [ -n "$s" ] || continue
+  local s base fam
+  local LC_ALL=C
+  for s in tests/*.test.sh; do
+    [ -f "$s" ] || continue
     base=${s##*/}
     fam=$(family_for_basename "$base")
     if [ "$fam" = "real-herdr-gated" ]; then
       continue
     fi
-    case "$proven" in *$'\n'"$s"$'\n'*) continue ;; esac
+    if is_proven_isolated_script "$s"; then
+      continue
+    fi
     printf '%s\n' "$s"
-  done < <(all_repo_tests)
+  done
 }
 
 # Measured portable-serial script durations in milliseconds, from the
@@ -798,11 +802,10 @@ portable_serial_assignments() {
     loads[best]=$((best_load + ms))
     printf '%s\t%s\n' "$best" "$script"
   done < <(
-    awk -v fallback="$PORTABLE_SERIAL_DEFAULT_WEIGHT_MS" '
-      FILENAME == ARGV[1] { if (NF >= 2) hint[$1] = $2; next }
-      NF { print (($1 in hint) ? hint[$1] : fallback) "\t" $1 }
-    ' <(portable_serial_weight_hints) <(list_portable_serial) \
-      | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2
+    while IFS= read -r script; do
+      [ -n "$script" ] || continue
+      printf '%s\t%s\n' "$(portable_serial_weight_for "$script")" "$script"
+    done < <(list_portable_serial) | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2
   )
 }
 
@@ -842,7 +845,7 @@ select_proven_isolated() {
 }
 
 select_lane() {
-  local want=$1 s shard idx found=0
+  local want=$1 s shard idx found=0 serial_list
   case "$want" in
     portable-parallel-1)
       while IFS= read -r s; do
@@ -859,11 +862,12 @@ select_lane() {
       done < <(list_portable_parallel_2)
       ;;
     portable-serial)
+      serial_list=$(list_portable_serial)
       while IFS= read -r s; do
         [ -n "$s" ] || continue
         add_script "$s"
         found=1
-      done < <(list_portable_serial)
+      done <<<"$serial_list"
       ;;
     portable-serial-*)
       # One separate-runner shard of the same remainder, still serial in itself.
@@ -1638,6 +1642,9 @@ families_for_changed_path() {
     bin/fm-ci-budget-warn.sh)
       printf '%s\n' __script__:fm-ci-workflow.test.sh
       printf '%s\n' __script__:fm-test-run.test.sh
+      ;;
+    bin/strategies/*|bin/fm-strategy.sh)
+      printf '%s\n' __script__:fm-strategy.test.sh
       ;;
     .github/*|.gitattributes|.tasks.toml|AGENTS.md|CLAUDE.md|CONTRIBUTING.md|\
     docs/configuration.md|docs/supervision-protocols/*)

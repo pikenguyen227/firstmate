@@ -729,7 +729,7 @@ test_teardown_retires_the_secondmate_session() {
   dir=$(new_case teardown-secondmate)
   mate="$dir/mate"
   mkdir -p "$mate/state" "$mate/data" "$mate/config" "$dir/home/data" "$dir/home/config"
-  printf 'sm' >"$mate/.fm-secondmate-home"
+  printf 'sm\n' >"$mate/.fm-secondmate-home"
   out=$(rex_env "$dir" "FM_HOME=$mate" "FM_ROOT=$mate" "STATE=$mate/state" \
     'fm_backend_rex_create_task fm-sm /tmp other-home') || fail "secondmate create_task failed"
   read -r sid wid bid <<<"$out"

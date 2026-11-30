@@ -62,7 +62,8 @@
 #   7. network checks - the result of the deferred network stage started back at
 #                       step 1, harvested WITHOUT waiting for it.
 #   8. context digest - data/projects.md, data/secondmates.md, data/captain.md,
-#                       data/captain-shared.md, data/learnings.md: read-only,
+#                       data/captain-shared.md, data/learnings.md,
+#                       data/project-map.md, data/left-off.md: read-only,
 #                       always safe, always runs. With config/pr-follow
 #                       present, one line then points to the follow rules
 #                       in docs/configuration.md.

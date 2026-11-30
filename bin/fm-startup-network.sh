@@ -330,7 +330,8 @@ EOF
 # for this work?", not "is that session still alive". The hazard being closed is
 # a SECOND session sweeping concurrently. bin/fm-lock.sh rewrites that pid with
 # its own anchor whenever the recorded holder is no longer a live harness, or
-# when the same session re-anchors a live recorded pid outside its ancestry.
+# when the same session re-anchors a live recorded pid outside its ancestry;
+# fm_session_lock_names_pid follows that same-session re-anchor.
 # An unchanged value therefore proves no one else owns the sweeps, which is the
 # whole guarantee; a re-anchor also fails closed, which only defers idempotent
 # work. Requiring liveness instead would refuse to finish work

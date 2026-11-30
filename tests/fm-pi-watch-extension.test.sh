@@ -551,7 +551,14 @@ writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
 const mod = await import(pathToFileURL(process.env.PLUGIN).href);
 mod.default(pi);
 await tool.execute("initial-arm", {}, undefined, undefined, {});
-await new Promise((resolve) => setTimeout(resolve, 1200));
+for (let i = 0; i < 250; i += 1) {
+  const current = existsSync(process.env.FM_ARM_LOG)
+    ? readFileSync(process.env.FM_ARM_LOG, "utf8").trim().split("\n")
+    : [];
+  if (current.filter((row) => row.startsWith("arm=")).length >= 2 &&
+      current.includes("predecessor-closed") && current.includes("delivery")) break;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
 const rows = existsSync(process.env.FM_ARM_LOG)
   ? readFileSync(process.env.FM_ARM_LOG, "utf8").trim().split("\n")
   : [];
@@ -570,7 +577,7 @@ process.exit(0);
 EOF
   )
   status=$?
-  expect_code 0 "$status" "Pi actionable output must wait for predecessor close before successor restoration"
+  expect_code 0 "$status" "Pi actionable output must wait for predecessor close before successor restoration: $out"
   [ -z "$out" ] || fail "Pi actionable-before-close test printed output: $out"
   pass "Pi actionable output waits for predecessor close before successor restoration"
 }

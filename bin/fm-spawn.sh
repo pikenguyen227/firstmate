@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Spawn a direct report: a crewmate in a treehouse or Orca worktree, or a
 # secondmate in its isolated firstmate home.
-# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
+# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>|--branch-name <name>|--branch-pattern <pattern>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
+#        fm-spawn.sh <task-id> <project-dir> --relaunch [--preflight] [--harness <name>] [--backend <name>]
 #        fm-spawn.sh <task-id> [<firstmate-home>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] --secondmate
 #   --mode and --yolo are this task's delivery contract, REQUIRED for every ship
 #   spawn and refused on --scout and --secondmate spawns. Firstmate resolves both
@@ -3027,7 +3028,7 @@ launch_template() {
     # naming it is passed. A record that cannot be published stops the spawn.
     printf '%s' '__MODELFLAG____EFFORTFLAG____BRIEFDOORBELL__'
     ;;
-  # --disable hooks (equivalent to -c features.hooks=false) requests that codex
+  # -c features.hooks=false requests that codex
   # turn its whole lifecycle-hook layer off for CREWMATE and SCOUT launches only.
   # Without it a crewmate launch parks forever on codex's hook-trust modal
   # ("N hooks are new or changed"), whose selection sits on "Review hooks" -
@@ -3060,7 +3061,7 @@ launch_template() {
     if [ "$kind" = secondmate ]; then
       printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     else
-      printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ --disable hooks -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ -c features.hooks=false -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     fi
     ;;
   opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT='\''{"permission":{"*":"allow"}__EFFORTFLAG__}'\'' __OPENCODEBIN__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
@@ -3089,7 +3090,7 @@ launch_template() {
   # session_stop continuation. The busy extension is the exception: it lives
   # outside the home, so discovery never sees it, and -e is the only load.
   omp)
-    printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u GEMINI_CLI -u CURSOR_AGENT -u CURSOR_INVOKED_AS FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN____OMPPROFILE__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+    printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GEMINI_CLI -u CURSOR_AGENT -u CURSOR_INVOKED_AS FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN____OMPPROFILE__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     ;;
   # agy (Antigravity CLI): --prompt-interactive "<brief>" starts the supervised
   # interactive session and auto-submits it, so the brief rides the launch
@@ -3114,7 +3115,7 @@ launch_template() {
   # TUI), so bin/fm-harness.sh must not read an agy worker as its launcher.
   # agy exposes no hook surface, so busy state is a rendered-tail fallback
   # (bin/fm-busy-lib.sh) and nothing is armed below.
-  agy) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS __AGYBIN__ --prompt-interactive "$(__OPINPUT__ encode launch-brief < __BRIEF__)" __MODELFLAG____EFFORTFLAG__--dangerously-skip-permissions' ;;
+  agy) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS __AGYBIN__ --prompt-interactive "$(__OPINPUT__ encode launch-brief < __BRIEF__)" __MODELFLAG____EFFORTFLAG__--dangerously-skip-permissions' ;;
   # kiro (Kiro CLI, V2 engine): a positional prompt starts the supervised
   # interactive session and auto-submits the brief (verified: a positional
   # brief submitted itself with no extra Enter, kiro-cli 2.21.4). --agent-engine
@@ -3132,7 +3133,7 @@ launch_template() {
   # inherited CLAUDECODE, so bin/fm-harness.sh must not read a kiro worker as its
   # launcher. The V2 stop hook is a real turn-end pair, so busy state is armed
   # below (unlike agy's screen-scrape-only fallback).
-  kiro) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS KIRO_HOME=__KIROHOME__ __KIROBIN__ chat --agent-engine v2 --agent firstmate __MODELFLAG____EFFORTFLAG__--trust-all-tools "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  kiro) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS KIRO_HOME=__KIROHOME__ __KIROBIN__ chat --agent-engine v2 --agent firstmate __MODELFLAG____EFFORTFLAG__--trust-all-tools "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # Cursor Agent CLI. --trust suppresses the workspace-trust prompt, which
   # --yolo does NOT cover and which would otherwise block every spawn, since
   # each task gets a fresh worktree path cursor has never seen. --yolo is the
@@ -3184,7 +3185,7 @@ launch_template() {
   # Devin receives the typed launch envelope after --. Its private config
   # appends native worker lifecycle hooks. Clear NO_COLOR so the shared
   # composer guard can distinguish the dim placeholder from a real draft.
-  devin) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u NO_COLOR __DEVINBIN__ --permission-mode dangerous --respect-workspace-trust false --config __DEVINCONFIG__ __MODELFLAG__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  devin) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u NO_COLOR __DEVINBIN__ --permission-mode dangerous --respect-workspace-trust false --config __DEVINCONFIG__ __MODELFLAG__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # polytoken (Polytoken CLI): a pane-attached TUI worker whose control verbs
   # ride the daemon REST API (the captain-approved hybrid). The launch runs in
   # the task worktree so the worktree's `.polytoken/` is the project hook and
@@ -3214,23 +3215,23 @@ launch_template() {
   # effort inside the model reference as `<model>(<effort>)`, so the effort
   # axis rides `__MODELFLAG__` after mapping to the nearest compatible
   # level in the installed model's selectable set.
-  polytoken) printf '%s' 'for _fmv in $(env | cut -d= -f1 | grep -E '\''^(ORCA_|FM_)'\''); do case $_fmv in FM_TASK_ID|FM_TASK_INBOX|FM_ZELLIJ_SESSION) ;; *) unset $_fmv ;; esac; done; env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u GEMINI_CLI -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u AGENT __POLYTOKENBIN__ --config-dir __POLYTOKENCONFIG__ new --sessions-dir __POLYTOKENSESSIONS__ --facet firstmate-worker --facets-dir __POLYTOKENFACETS__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  polytoken) printf '%s' 'for _fmv in $(env | cut -d= -f1 | grep -E '\''^(ORCA_|FM_)'\''); do case $_fmv in FM_TASK_ID|FM_TASK_INBOX|FM_ZELLIJ_SESSION) ;; *) unset $_fmv ;; esac; done; env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u GEMINI_CLI -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u AGENT __POLYTOKENBIN__ --config-dir __POLYTOKENCONFIG__ new --sessions-dir __POLYTOKENSESSIONS__ --facet firstmate-worker --facets-dir __POLYTOKENFACETS__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # Command Code receives the typed launch envelope after -- as its initial
   # message. --yolo bypasses permission prompts, --trust skips the folder-trust
   # prompt of a fresh worktree, and --skip-onboarding skips taste onboarding.
   # __COMMANDCODEMOD__ loads the tracked busy-state mod for this process only.
   # NO_COLOR is cleared and COLORTERM pinned so the composer placeholder keeps
   # the truecolor styling the shared composer guard reads.
-  commandcode) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u NO_COLOR COLORTERM=truecolor __COMMANDCODEBIN__ --yolo --trust --skip-onboarding --no-auto-update __MODELFLAG____EFFORTFLAG____COMMANDCODEMOD__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  commandcode) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u NO_COLOR COLORTERM=truecolor __COMMANDCODEBIN__ --yolo --trust --skip-onboarding --no-auto-update __MODELFLAG____EFFORTFLAG____COMMANDCODEMOD__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # Cortex Code receives the typed launch envelope as its positional prompt
   # after --. --dangerously-allow-all-tool-calls approves tool calls and skips
   # the project-trust dialog (verified, cortex 1.1.104); --plugin-dir loads the
   # private per-task plugin with the lifecycle hooks. CLAUDECODE is cleared
   # because Cortex loads Claude-compatible hooks, and Herdr's claude integration
   # hook claims a pane as a claude session whenever that variable is set.
-  cortex) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI __CORTEXBIN__ --dangerously-allow-all-tool-calls --plugin-dir __CORTEXPLUGIN__ __MODELFLAG____EFFORTFLAG__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  cortex) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI __CORTEXBIN__ --dangerously-allow-all-tool-calls --plugin-dir __CORTEXPLUGIN__ __MODELFLAG____EFFORTFLAG__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # Hermes's native interactive query starts a visible TUI, never one-shot.
-  hermes) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI FM_HERMES_HARNESS=hermes HERMES_HOME=__HERMESHOME__ HERMES_MANAGED_DIR=__HERMESHOOKS__ __HERMESBIN__ __HERMESPROFILE__chat --tui --yolo --accept-hooks -q "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  hermes) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI FM_HERMES_HARNESS=hermes HERMES_HOME=__HERMESHOME__ HERMES_MANAGED_DIR=__HERMESHOOKS__ __HERMESBIN__ __HERMESPROFILE__chat --tui --yolo --accept-hooks -q "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # Kimi Code rejects a positional prompt, so it launches bare and receives
   # only an absolute brief pointer after the TUI readiness gate below.
   # Its turn-end signal is a globally configured Stop hook plus a guarded
@@ -3852,14 +3853,6 @@ model_flag_for_harness() {
   esac
 }
 
-# The OpenCode config JSON lands inside the launch's single-quoted assignment,
-# so a literal quote in a value must close and reopen that quoting.
-opencode_config_string() {
-  local value
-  value=$(json_escape "$1")
-  printf '%s' "${value//\'/\'\\\'\'}"
-}
-
 effort_flag_for_harness() {
   local harness=$1 effort=$2 model=${3:-} oc_major=${4:-}
   if [ "$harness" != opencode ]; then
@@ -3942,8 +3935,8 @@ effort_flag_for_harness() {
     # writes, keyed per-model as a variant. The variant is emitted only when the
     # resolved model's provider is known to expose that effort (`anthropic/*`:
     # high|max, `openai/*`: low|medium|high|xhigh); other providers, absent
-    # effort, or out-of-family efforts omit it (record-and-omit, as codex and
-    # do). Without a resolved model there is nothing to key to. The
+    # effort, or out-of-family efforts omit it (record-and-omit). Without a
+    # resolved model there is nothing to key to. The
     # fragment lands inside the launch's single-quoted assignment, so a literal
     # quote in the model id must close and reopen that quoting. The config SHAPE
     # is version-sensitive: 1.x carries the effort as agent.build.variant only
@@ -4816,11 +4809,49 @@ spawn_worktree_of_project() { # <path>
 }
 
 validate_spawn_worktree() { # <source> <inspect-target>
-  local source=$1 inspect_target=$2
+  local source=$1 inspect_target=$2 spawn_contract
   if ! spawn_worktree_isolated "$WT"; then
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
     exit 1
   fi
+  if [ "$KIND" != secondmate ] && [ "$RELAUNCH" -eq 0 ] &&
+    spawn_contract=$(fm_supervisor_contract_ancestor "$(dirname "$(real_path_or_raw "$WT")")"); then
+    echo "error: worktree '$WT' sits under firstmate home '$spawn_contract', whose supervisor instructions a worker there would load; refusing to launch (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); inspect task $ID" >&2
+    exit 1
+  fi
+}
+
+# A durable lease must belong to this home's clone. Release a foreign lease
+# before retrying the same project's pool; never launch from that other clone.
+spawn_lease_task_slot() {
+  local foreign_count=0 foreign_report='' slot
+  while :; do
+    WT=$(cd "$PROJ_ABS" && spawn_treehouse get --lease --lease-holder "$ID") || {
+      echo "error: treehouse get --lease failed to lease a worktree for $ID from $PROJ_ABS" >&2
+      exit 1
+    }
+    [ -n "$WT" ] || { echo "error: treehouse get --lease did not report a worktree for $ID" >&2; exit 1; }
+    if spawn_worktree_of_project "$WT"; then
+      return 0
+    fi
+    [ -n "$SPAWN_WT_FOREIGN_COMMON" ] || {
+      echo "error: treehouse get --lease returned '$WT': $SPAWN_WT_REASON" >&2
+      exit 1
+    }
+    slot=$(real_path_or_raw "$WT")
+    foreign_report="$foreign_report
+    $slot (worktree of git common dir '$SPAWN_WT_FOREIGN_COMMON')"
+    foreign_count=$((foreign_count + 1))
+    if ! (cd "$PROJ_ABS" && spawn_treehouse return "$WT" --if-lease-holder "$ID") >/dev/null 2>&1; then
+      echo "error: could not release foreign-clone lease $WT; inspect it before retrying" >&2
+      exit 1
+    fi
+    if [ "$foreign_count" -gt 3 ]; then
+      echo "error: treehouse get kept handing out worktrees of another clone instead of this home's project '$PROJ_ABS' (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); rejected slots:$foreign_report
+  these slots were not used by this task; inspect the pool before a new spawn; inspect window $T" >&2
+      exit 1
+    fi
+  done
 }
 
 # A pooled slot whose only deviation is a submodule gitlink is stale, not dirty:
@@ -5208,6 +5239,7 @@ if [ "$PREFLIGHT" -eq 1 ]; then
     case "$BACKEND" in
       tmux) seen=$(fm_backend_tmux_current_path "$RELAUNCH_TARGET" || true) ;;
       herdr) seen=$(fm_backend_herdr_current_path "$RELAUNCH_TARGET" || true) ;;
+      rex) seen=$(fm_backend_rex_current_path "$RELAUNCH_TARGET" || true) ;;
     esac
     [ -z "$seen" ] || [ "$(real_path_or_raw "$seen")" != "$expected" ] || break
     sleep 0.5
@@ -5233,6 +5265,20 @@ if [ "$PREFLIGHT" -eq 1 ]; then
 fi
 
 W="fm-$ID"
+if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
+  # Retired in-home pools are drained before backend-specific allocation.
+  spawn_legacy_pool=$(fm_treehouse_home_legacy_pool_root "$STATE")
+  if [ -n "$SPAWN_TREEHOUSE_ROOT" ] && [ -d "$spawn_legacy_pool" ]; then
+    spawn_legacy_rc=0
+    spawn_legacy_kept=$(fm_treehouse_pool_root_drain "$spawn_legacy_pool" "$STATE" 2>/dev/null) || spawn_legacy_rc=$?
+    case $spawn_legacy_rc in
+      0) echo "note: removed this home's retired in-home Treehouse pool $spawn_legacy_pool; new worktrees come from $SPAWN_TREEHOUSE_ROOT" >&2 ;;
+      1) echo "warning: this home's retired in-home Treehouse pool $spawn_legacy_pool still holds slots it could not drain; they were left untouched and are no longer handed out:
+  $spawn_legacy_kept" >&2 ;;
+      *) echo "warning: could not drain this home's retired in-home Treehouse pool $spawn_legacy_pool; it was left untouched" >&2 ;;
+    esac
+  fi
+fi
 if [ "$RELAUNCH" -eq 1 ]; then
   # A secondmate's home already resolved WT above through the same validation a
   # fresh secondmate spawn uses; every other kind takes the recorded worktree.
@@ -5341,14 +5387,16 @@ EOF
       fi
       if [ "$HERDR_PROJECT_FRESH" = 1 ]; then
         spawn_herdr_projection_fresh "$WT" "$RELAUNCH_LAUNCHER_PANE_ID"
+        if [ "$HERDR_PROJECTED" = 1 ]; then
+          spawn_herdr_presentation_order_lock_release
+        fi
       fi
     fi
-  fi
-  if [ "$RELAUNCH_REBIND" -eq 1 ] && [ "$HERDR_PROJECTED" -eq 1 ]; then
+    if [ "$HERDR_PROJECTED" -eq 1 ]; then
     T="$HERDR_SES:$HERDR_PANE_ID"
     SES=$HERDR_SES
     WT_TARGET=$T
-  elif [ "$RELAUNCH_REBIND" -eq 1 ]; then
+    else
     HERDR_CONTAINER_RAW=$(HERDR_PANE_ID="$RELAUNCH_LAUNCHER_PANE_ID" \
       fm_backend_herdr_container_ensure "$PROJ_ABS" launcher-home "$HERDR_REBIND_SES") || {
       # container_ensure returns 1 for several unrelated reasons - a failed
@@ -5388,6 +5436,7 @@ EOF
     T="$HERDR_SES:$HERDR_PANE_ID"
     SES=$HERDR_SES
     WT_TARGET=$T
+    fi
   fi
 else
   case "$BACKEND" in
@@ -5676,11 +5725,7 @@ EOF
       # A durable lease (bin/fm-home-seed.sh's pattern): there is no pane to run
       # the interactive `treehouse get` in, and a slot a live T3 thread points at
       # must never be handed on while that thread could re-create it.
-      WT=$(cd "$PROJ_ABS" && spawn_treehouse get --lease --lease-holder "$ID") || {
-        echo "error: treehouse get --lease failed to lease a worktree for $ID from $PROJ_ABS" >&2
-        exit 1
-      }
-      [ -n "$WT" ] || { echo "error: treehouse get --lease did not report a worktree for $ID" >&2; exit 1; }
+      spawn_lease_task_slot
       validate_spawn_worktree "treehouse get --lease" "$WT (leased to $ID; once inspected, release it with 'treehouse return --force $WT' from $PROJ_ABS)"
       T3CODE_LEASED=1
       freshen_spawn_worktree_base "$WT" "$BASE_BRANCH" "$PROJ_ABS" "$MODE" || {
@@ -5793,11 +5838,7 @@ spawn_send_key() { # <target> <key>
 # outlives its pane, so an aborted spawn returns it (spawn_abort_cleanup) and
 # bin/fm-teardown.sh returns it for a finished task.
 spawn_lease_herdr_slot() {
-  WT=$(cd "$PROJ_ABS" && spawn_treehouse get --lease --lease-holder "$ID") || {
-    echo "error: treehouse get --lease failed to lease a worktree for $ID from $PROJ_ABS; $(spawn_endpoint_hint)" >&2
-    exit 1
-  }
-  [ -n "$WT" ] || { echo "error: treehouse get --lease did not report a worktree for $ID" >&2; exit 1; }
+  spawn_lease_task_slot
   HERDR_LEASED=1
   validate_spawn_worktree "treehouse get --lease" "$WT (leased to $ID; once inspected, release it with 'treehouse return --force $WT' from $PROJ_ABS)"
 }
@@ -6349,21 +6390,6 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   else
     # Allocate from this home's own pool (fm_treehouse_home_pool_root owns why),
     # never from another home's clone of the same repository.
-    # Drain the pool this home used before pools moved outside every home: its
-    # disposable slots go, and a slot still claimed by a recorded task, leased,
-    # in use, or holding unlanded work is left exactly where it is and named here,
-    # with why, on every spawn until the operator resolves it.
-    spawn_legacy_pool=$(fm_treehouse_home_legacy_pool_root "$STATE")
-    if [ -n "$SPAWN_TREEHOUSE_ROOT" ] && [ -d "$spawn_legacy_pool" ]; then
-      spawn_legacy_rc=0
-      spawn_legacy_kept=$(fm_treehouse_pool_root_drain "$spawn_legacy_pool" "$STATE" 2>/dev/null) || spawn_legacy_rc=$?
-      case $spawn_legacy_rc in
-        0) echo "note: removed this home's retired in-home Treehouse pool $spawn_legacy_pool; new worktrees come from $SPAWN_TREEHOUSE_ROOT" >&2 ;;
-        1) echo "warning: this home's retired in-home Treehouse pool $spawn_legacy_pool still holds slots it could not drain; they were left untouched and are no longer handed out:
-  $spawn_legacy_kept" >&2 ;;
-        *) echo "warning: could not drain this home's retired in-home Treehouse pool $spawn_legacy_pool; it was left untouched" >&2 ;;
-      esac
-    fi
     SPAWN_TREEHOUSE_GET='treehouse get'
     SPAWN_FOREIGN_SLOT_RETRIES=3
     [ -z "$SPAWN_TREEHOUSE_ROOT" ] ||
@@ -6470,14 +6496,6 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
       validate_spawn_worktree "treehouse get" "$WT ($(spawn_endpoint_hint))"
     else
       validate_spawn_worktree "treehouse get" "$T"
-    fi
-
-    # A worker must never sit where its directory ancestry reaches a firstmate
-    # supervisor contract (fm_treehouse_home_pool_root owns why); the root choice
-    # is meant to guarantee that, and this proves it for the slot actually entered.
-    if spawn_contract=$(fm_supervisor_contract_ancestor "$(dirname "$(real_path_or_raw "$WT")")"); then
-      echo "error: worktree '$WT' sits under firstmate home '$spawn_contract', whose supervisor instructions a worker there would load; refusing to launch (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); inspect window $T" >&2
-      exit 1
     fi
 
   fi

@@ -327,9 +327,9 @@ block_stop() {
 # `fm_session_lock_pid_blocks_reclaim` verdict and is neither this session's
 # harness ancestry nor its trusted id.
 # This session is read-only and cannot arm or repair supervision without
-# stealing ownership, so blocking its Stop would create an impossible loop.
-# Report the ownership conflict as a diagnostic and let this turn end safely;
-# the owning session remains responsible for restoring the watcher.
+# stealing ownership. Block once per outage to surface the ownership conflict,
+# then allow later Stops with a diagnostic while the owning session restores
+# the watcher.
 FOREIGN_NOTICE="$STATE/.turnend-foreign-owner-notified"
 foreign_owner_notice_due() {  # <owner-pid>
   local key tmp

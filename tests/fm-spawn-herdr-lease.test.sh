@@ -36,7 +36,7 @@ make_lease_case() {
   mkdir -p "$d" "$fb" "$dir/user-home"
   fm_test_spawn_home "$home" "$harness"
   fm_git_init_commit "$proj"
-  git clone -q "$proj" "$wt"
+  git -C "$proj" worktree add --quiet --detach "$wt"
   fm_test_spawn_brief "$home" "$name" "Exercise the Herdr task-copy lease for $name."
   printf '%s' "$proj" > "$d/cwd"
   printf '%s' "$proj" > "$d/fg"
@@ -59,7 +59,7 @@ case "$*" in
   'get --lease '*) [ ! -f "$D/lease-fails" ] || { echo 'lease failed' >&2; exit 1; }
     printf '%s\n' "$FM_FAKE_SLOT" ;;
   'get') printf '%s' "$FM_FAKE_SLOT" > "$D/fg" ;;
-  'return --force '*) : > "$D/returned" ;;
+  'return --force '*|'return '*' --if-lease-holder '*) : > "$D/returned" ;;
 esac
 exit 0
 SH
@@ -150,7 +150,7 @@ run_lease_spawn() {  # <case-dir> <id> [extra spawn args...]
   env -u HERDR_ENV -u HERDR_PANE_ID -u HERDR_SESSION -u HERDR_SOCKET_PATH \
     -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID \
     PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    FM_FAKE_SLOT="$dir/slot" HOME="$dir/user-home" CLAUDE_CONFIG_DIR='' \
+    FM_FAKE_SLOT="${FM_FAKE_SLOT_OVERRIDE:-$dir/slot}" HOME="$dir/user-home" CLAUDE_CONFIG_DIR='' \
     FM_SPAWN_NO_GUARD=1 FM_PROJECTION_FAKE="$ROOT/tests/fixtures/herdr-projection-fake.py" \
     "$SPAWN" "$id" "$dir/project" --backend herdr --mode no-mistakes --yolo off "$@" 2>&1
 }
@@ -202,6 +202,25 @@ test_failed_lease_refuses_without_a_record() {
   [ ! -e "$dir/home/state/$id.meta" ] || fail "refused spawn published task metadata"
   ! grep -qx 'get' "$dir/fake/treehouse-log" || fail "a refused lease fell back to the interactive form"
   pass "a failed lease refuses the spawn and falls back to nothing"
+}
+
+test_foreign_clone_lease_is_released_and_refused() {
+  local id=lease-foreign-clone dir out status foreign gets returns
+  dir=$(make_lease_case "$id")
+  git clone --quiet "$dir/project" "$dir/other-clone"
+  foreign="$dir/foreign-slot"
+  git -C "$dir/other-clone" worktree add --quiet --detach "$foreign"
+  out=$(FM_FAKE_SLOT_OVERRIDE="$foreign" run_lease_spawn "$dir" "$id")
+  status=$?
+  [ "$status" -ne 0 ] || fail "Herdr spawn adopted a foreign clone's worktree"$'\n'"$out"
+  assert_contains "$out" "kept handing out worktrees of another clone" "foreign lease refusal was not explained"
+  assert_contains "$out" "$foreign" "foreign lease refusal omitted its slot"
+  gets=$(grep -c "get --lease --lease-holder $id" "$dir/fake/treehouse-log")
+  returns=$(grep -c "return $foreign --if-lease-holder $id" "$dir/fake/treehouse-log")
+  [ "$gets" -eq 4 ] && [ "$returns" -eq 4 ] || fail "Herdr foreign lease did not release and retry three times: $(cat "$dir/fake/treehouse-log")"
+  [ ! -e "$dir/home/state/$id.meta" ] || fail "refused Herdr spawn published task metadata"
+  [ ! -e "$dir/fake/launched-command" ] || fail "refused Herdr spawn launched a worker"
+  pass "Herdr releases a foreign-clone lease and refuses after the same three retries as pane allocation"
 }
 
 test_aborted_spawn_names_the_lease_it_keeps() {
@@ -516,6 +535,7 @@ test_never_moving_worktree_entry
 test_fresh_spawn_leases_and_moves_the_top_level_shell
 test_local_secondmate_leases_from_its_own_pool
 test_failed_lease_refuses_without_a_record
+test_foreign_clone_lease_is_released_and_refused
 test_aborted_spawn_names_the_lease_it_keeps
 test_rolled_back_spawn_after_launch_names_the_lease_it_keeps
 test_abort_returns_a_clean_lease_once_the_pane_is_gone

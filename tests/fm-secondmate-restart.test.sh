@@ -526,6 +526,8 @@ test_refused_restart_falls_back_without_claiming_a_reload() {
   [ "$(cat "$dir/fake/command")" = "$before" ] \
     || fail "a refusal before the stop should leave the running agent exactly as it was"
   assert_no_regex '^/exit$' "$dir/fake/literal" "a pre-stop refusal must not have stopped the agent"
+  grep -Fql 're-read your AGENTS.md' "$dir/home/state/sm1.inbox"/*.msg \
+    || fail "the kept agent should receive the ordinary re-read message"
   pass "T5 a refused restart leaves the mate running and reports an unknown outcome"
 }
 

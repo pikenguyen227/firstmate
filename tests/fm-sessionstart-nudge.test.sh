@@ -228,9 +228,10 @@ const client = {
   },
 };
 const mod = await import(pathToFileURL(process.env.PLUGIN).href);
-await setupOpenCodePlugin(mod.default, {
+const hooks = await setupOpenCodePlugin(mod.default, {
   client,
   directory: process.env.WORKTREE,
+  locationShape: "flat",
   duringSetup: ({ event }) => event({
     event: { type: "session.created", properties: { info: { id: "session-early" } } },
   }),
@@ -238,6 +239,7 @@ await setupOpenCodePlugin(mod.default, {
 for (let i = 0; i < 100 && prompts.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
 if (prompts.length !== 1) throw new Error(`session created during plugin setup got ${prompts.length} digests`);
 if (prompts[0] !== process.env.EXPECTED) throw new Error(`unexpected prompt: ${prompts[0]}`);
+await hooks.cleanup();
 EOF
   ) || status=$?
   expect_code 0 "$status" "OpenCode session created during setup"

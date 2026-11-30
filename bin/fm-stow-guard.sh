@@ -63,10 +63,6 @@ case "${1:-}" in
   *) usage >&2; exit 2 ;;
 esac
 
-if [ -n "${GROK_AGENT:-}${GROK_HOOK_EVENT:-}" ]; then
-  exit 0
-fi
-
 if [ -t 0 ]; then
   usage
   exit 0

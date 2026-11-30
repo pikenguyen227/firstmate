@@ -585,6 +585,7 @@ write_ship_brief() {  # <home> <id> [<contract-extras>]
 run_spawn() {  # <home> <spawn-args...>
   local home=$1
   shift
+  [ "${2:-}" != "$ROOT" ] || set -- "$@" --branch-pattern '^fm/.*$'
   FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$TMP_ROOT/projects-unused" FM_CONFIG_OVERRIDE="$home/config" \
@@ -683,7 +684,7 @@ test_promote_gate_on_self_repo() {
 
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" \
-    "$PROMOTE" promote-r1 --mode direct-PR --yolo off 2>&1); rc=$?
+    "$PROMOTE" promote-r1 --mode direct-PR --yolo off --branch-pattern '^fm/.*$' 2>&1); rc=$?
   expect_code 1 "$rc" "a user home must not promote a self-repo scout into a publishing ship"
   assert_contains "$out" "promotion refused for promote-r1" "the refusal must name the task"
   assert_contains "$out" "user/operator" "the refusal must name the role"
@@ -693,7 +694,7 @@ test_promote_gate_on_self_repo() {
   if [ -n "$PUB_TARGET" ]; then
     out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
       FM_CONFIG_OVERRIDE="$home/config" \
-      "$PROMOTE" promote-r1 --mode direct-PR --yolo off --upstream-consent "$PUB_TARGET" 2>&1); rc=$?
+      "$PROMOTE" promote-r1 --mode direct-PR --yolo off --branch-pattern '^fm/.*$' --upstream-consent "$PUB_TARGET" 2>&1); rc=$?
     expect_code 0 "$rc" "recorded consent must let the same promotion through (got: $out)"
     assert_grep 'upstream_consent=' "$meta" "the promoted task record must carry the consent"
     assert_grep "upstream-consent=$PUB_TARGET" "$home/data/promote-r1/ship-instructions.md" \

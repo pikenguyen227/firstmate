@@ -1839,7 +1839,7 @@ JSON
   : > "$home/config/treehouse-pool-report"
   before=$(find "$root" "$registered" "$bare_repo" "$clone_one" "$clone_two" "$other_home_clone" "$fractional_repo" "$leased_repo" "$many_repo" "$home/projects/parent" -type f -exec shasum -a 256 {} \; | sort)
   : > "$jq_count_file"
-  out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" treehouse)" FM_TEST_JQ_COUNT="$jq_count_file" FM_TEST_REAL_JQ="$real_jq" TREEHOUSE_ROOT="$root" FM_POOL_ORPHAN_DAYS=30 \
+  out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" treehouse)" FM_TEST_JQ_COUNT="$jq_count_file" FM_TEST_REAL_JQ="$real_jq" TREEHOUSE_ROOT="$root" XDG_STATE_HOME="$case_dir/user-state" FM_POOL_ORPHAN_DAYS=30 \
     FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_NETWORK=skip \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
   jq_calls=$(wc -l < "$jq_count_file")
@@ -1866,15 +1866,16 @@ JSON
 }
 
 test_treehouse_pool_report_skips_secondmate_duplicate_clone() {
-  local case_dir home root fakebin clone_default clone_mate origin out
+  local case_dir home root fork_root fakebin clone_default clone_mate origin out
   case_dir="$TMP_ROOT/pool-report-secondmate-dup"
   home="$case_dir/home"
   root="$case_dir/pools"
+  fork_root="$case_dir/user-state/firstmate/treehouse-pools/mate-id-test/mate-pool"
   clone_default="$home/projects/default-clone"
   clone_mate="$case_dir/mate-clone"
   origin="$case_dir/origin.git"
   mkdir -p "$home/config" "$home/projects" \
-    "$root/default-pool" "$root/fm-secondmate/mate-id/.treehouse/mate-pool"
+    "$root/default-pool" "$root/fm-secondmate/mate-id/.treehouse/mate-pool" "$fork_root"
   fakebin=$(make_fake_toolchain "$case_dir")
   git init -q "$clone_default"
   git -C "$clone_default" -c user.email=pool-test@example.invalid -c user.name=pool-test \
@@ -1889,13 +1890,17 @@ JSON
   cat > "$root/fm-secondmate/mate-id/.treehouse/mate-pool/treehouse-state.json" <<JSON
 {"worktrees":[{"path":"$clone_mate","created_at":"2020-01-01T00:00:00Z"}]}
 JSON
+  cat > "$fork_root/treehouse-state.json" <<JSON
+{"worktrees":[{"path":"$clone_mate","created_at":"2020-01-01T00:00:00Z"}]}
+JSON
   : > "$home/config/treehouse-pool-report"
-  out=$(PATH="$fakebin:$BASE_PATH" TREEHOUSE_ROOT="$root" \
+  out=$(PATH="$fakebin:$BASE_PATH" TREEHOUSE_ROOT="$root" XDG_STATE_HOME="$case_dir/user-state" \
     FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_NETWORK=skip \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
   assert_not_contains "$out" "duplicate-clone" \
     "a secondmate pool sharing the default pool's origin was reported as a duplicate clone"
-  pass "bootstrap does not report a secondmate pool as a duplicate of the default pool"
+  assert_contains "$out" "scanned 3 pools" "the current per-home secondmate pool was not scanned"
+  pass "bootstrap scans current and retired secondmate pools without calling them duplicate clones"
 }
 
 test_treehouse_pool_report_needs_its_flag() {

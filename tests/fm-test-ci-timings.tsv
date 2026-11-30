@@ -7,6 +7,7 @@
 # Split-file weights for fm-watch-triage-busy, fm-captain-hold-teardown, and the
 # reduced watch-triage/captain-hold parents are proportional splits of those
 # parent measurements, pending a refresh from green CI.
+# Fork-only rows added from successful isolated macOS runs on 2026-11-30; provisional until green CI refresh.
 path	duration_ms
 tests/fm-afk-contract.test.sh	13161
 tests/fm-afk-inject-e2e.test.sh	41468
@@ -65,6 +66,7 @@ tests/fm-bearings-board.test.sh	49868
 tests/fm-bearings-snapshot.test.sh	201764
 tests/fm-bootstrap-network-parallel.test.sh	82101
 tests/fm-bootstrap.test.sh	142583
+tests/fm-branch-convention.test.sh	7681
 tests/fm-branch-supervision.test.sh	31324
 tests/fm-brief.test.sh	13895
 tests/fm-busy-adapter-wiring.test.sh	146475
@@ -89,6 +91,7 @@ tests/fm-claude-stop-autoarm.test.sh	95848
 tests/fm-claude-tool-exclude-live.test.sh	188
 tests/fm-claude-trust.test.sh	14646
 tests/fm-cmux-claude-composer-live-e2e.test.sh	219
+tests/fm-codex-account-quota.test.sh	1325
 tests/fm-codex-continuity-live-e2e.test.sh	188
 tests/fm-codex-hook-layer-live-e2e.test.sh	218
 tests/fm-codex-stop-park.test.sh	32735
@@ -122,15 +125,13 @@ tests/fm-fleet-snapshot-view.test.sh	24571
 tests/fm-fleet-sync.test.sh	41986
 tests/fm-forge-detect.test.sh	369
 tests/fm-fork-free-helpers.test.sh	1088
+tests/fm-fresh-start.test.sh	6447
 tests/fm-gate-refuse.test.sh	13533
 tests/fm-gemini-harness.test.sh	1484
 tests/fm-git-push-guard.test.sh	1316
 tests/fm-git-strip-ai-trailers.test.sh	3965
 tests/fm-gitignore-config.test.sh	65
 tests/fm-gotmp.test.sh	2003
-tests/fm-grok-continuity-live-e2e.test.sh	250
-tests/fm-grok-harness.test.sh	9471
-tests/fm-grok-stop-live-e2e.test.sh	215
 tests/fm-guard-stale-banner.test.sh	22536
 tests/fm-harness-adapter-instructions-live-e2e.test.sh	217
 tests/fm-harness-adapter-references.test.sh	257
@@ -165,6 +166,7 @@ tests/fm-lane-capacity-integration.test.sh	42503
 tests/fm-lane-vitals.test.sh	1071
 tests/fm-launch-prompt-signals-live-e2e.test.sh	236
 tests/fm-lavish-url.test.sh	21366
+tests/fm-lifecycle.test.sh	75894
 tests/fm-lint-workflows.test.sh	1889
 tests/fm-lint.test.sh	331021
 tests/fm-live-gate.test.sh	16481
@@ -189,6 +191,7 @@ tests/fm-parent-channel-scan-exclusion.test.sh	4468
 tests/fm-park.test.sh	81463
 tests/fm-peek-remote.test.sh	1715
 tests/fm-pending-reply.test.sh	59906
+tests/fm-pi-bash-timeout.test.sh	514
 tests/fm-pi-branch-extension.test.sh	107195
 tests/fm-pi-branch-live-e2e.test.sh	168
 tests/fm-pi-branch-responsiveness-live-e2e.test.sh	13080
@@ -203,6 +206,7 @@ tests/fm-pipeline-spend.test.sh	3015
 tests/fm-polytoken-harness.test.sh	27192
 tests/fm-polytoken-signals-live-e2e.test.sh	172
 tests/fm-pr-check-security.test.sh	679162
+tests/fm-pr-follow.test.sh	16767
 tests/fm-pr-health.test.sh	73121
 tests/fm-pr-merge.test.sh	555109
 tests/fm-pr-reviewers.test.sh	411
@@ -253,6 +257,7 @@ tests/fm-secondmate-liveness.test.sh	52987
 tests/fm-secondmate-reconcile.test.sh	75236
 tests/fm-secondmate-restart.test.sh	83916
 tests/fm-secondmate-safety.test.sh	100010
+tests/fm-secondmate-slot-reuse-live-e2e.test.sh	80268
 tests/fm-secondmate-sync.test.sh	61526
 tests/fm-self-repo-role.test.sh	7921
 tests/fm-send-agy-confirm.test.sh	6328
@@ -283,14 +288,17 @@ tests/fm-spawn-herdr-lease.test.sh	19025
 tests/fm-spawn-manual-pr-text.test.sh	8446
 tests/fm-spawn-orca-worktree.test.sh	59730
 tests/fm-spawn-pool-base-freshen.test.sh	170365
+tests/fm-spawn-pool-per-home.test.sh	63982
 tests/fm-spawn-secondmate-pool.test.sh	3798
 tests/fm-spawn-worktree-settle.test.sh	12233
 tests/fm-startup-growth-check.test.sh	6029
 tests/fm-startup-memory-budget.test.sh	11138
 tests/fm-startup-network.test.sh	80174
 tests/fm-stat-shadowing.test.sh	167
+tests/fm-step-up.test.sh	7886
 tests/fm-stow-cascade.test.sh	3559
 tests/fm-stow-guard.test.sh	6531
+tests/fm-strategy.test.sh	145215
 tests/fm-subagent-pretool-check.test.sh	1218
 tests/fm-supervision-events.test.sh	1587
 tests/fm-supervision-host-attended-live-e2e.test.sh	296
@@ -335,6 +343,7 @@ tests/fm-wake-queue.test.sh	217334
 tests/fm-warm-compact-herdr-live-e2e.test.sh	253
 tests/fm-warm-compact.test.sh	562
 tests/fm-watch-arm.test.sh	313703
+tests/fm-watch-beacon-progress.test.sh	43324
 tests/fm-watch-checkpoint.test.sh	25895
 tests/fm-watch-inbox-meta.test.sh	516
 tests/fm-watch-open-decisions.test.sh	16297

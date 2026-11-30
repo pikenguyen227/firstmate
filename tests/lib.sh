@@ -372,6 +372,16 @@ fm_test_nonplatform_binary() {
   printf '%s\n' "$copy"
 }
 
+# A copied macOS platform binary is killed before a process-ancestry fixture
+# can inspect its name unless the copy is signed at its new path.
+fm_test_copy_named_bash() {  # <destination>
+  cp "$(command -v bash)" "$1" || return 1
+  if [ "$(uname -s)" = Darwin ]; then
+    chmod u+w "$1" || return 1
+    codesign --force --sign - "$1" >/dev/null 2>&1 || return 1
+  fi
+}
+
 # Remove a fixture tree even when it holds a read-only directory, such as the
 # spawn-owned state/<id>.git-hooks strip directory.
 fm_test_remove_tree() {

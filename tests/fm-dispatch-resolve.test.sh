@@ -471,6 +471,90 @@ assert_not_contains "$body" 'spendPriority' "quota never leaves the machine"
 assert_not_contains "$body" 'cursor-grok' "use profiles never leave the machine"
 pass "clear: one rule Choice request, key on the fd header only, spendPriority argmax over every candidate"
 
+# --- the privacy screen: a match sends nothing and names only its kind ---------
+screened() {  # <case> <kind> <task line> [--project <name>]
+  local label=$1 kind=$2 line=$3 screened_brief="$TMP_ROOT/screened.md"
+  shift 3
+  printf '%s\n' '# Task' '## Captain'"'"'s intent' 'Fix the pager.' '## Firstmate spec' "$line" '' '# Setup' 'boilerplate' > "$screened_brief"
+  reset_log
+  write_response "$RESPONSE" rule_4 0.9
+  TYPESAFE_API_KEY=$KEY run code out err "$screened_brief" "$@"
+  expect_code 0 "$code" "$label exits 0"
+  assert_contains "$out" '  status: escalate' "$label is a non-clear outcome"
+  assert_contains "$out" "  reason: task text not sent: possible $kind" "$label names only the kind of match"
+  assert_not_contains "$out" 'profile:' "$label emits no profile"
+  assert_absent "$LOG/argv" "$label never calls curl"
+  assert_absent "$LOG/quota-axi.calls" "$label never reads quota-axi"
+}
+FAKE_KEY='ghp_Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0LmNbV'
+screened "a fake provider key" 'provider key' "Use the token $FAKE_KEY for the API."
+assert_not_contains "$out$err" "$FAKE_KEY" "the matched key is never echoed"
+screened "a password assignment" 'credential assignment' 'Set DB_PASSWORD=hunter22 before running.'
+assert_not_contains "$out$err" 'hunter22' "the matched password is never echoed"
+screened "a private key header" 'private key' '-----BEGIN OPENSSH PRIVATE KEY-----'
+screened "a high-entropy string" 'high-entropy string' 'Seed with aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z.'
+screened "a connection string" 'connection string' 'Point it at postgres://app@db/prod.'
+screened "a private IP" 'private IP address' 'The build server is at 192.168.40.7.'
+assert_not_contains "$out$err" '192.168.40.7' "the matched address is never echoed"
+screened "an internal hostname" 'internal hostname' 'Deploy to build01.acme.corp after tests.'
+assert_not_contains "$out$err" 'build01' "the matched host is never echoed"
+screened "a non-public host" 'non-public host' 'Fetch the spec from https://wiki.acme-example.com/pager.'
+screened "a single-label URL host" 'non-public host' 'Trigger http://buildbox:8080/job/pager.'
+screened "an internal host in the project name" 'internal hostname' 'Nothing sensitive here.' --project 'git.acme.internal'
+screened "an unquoted password after a colon" 'credential assignment' 'Log in as admin, password: hunter22'
+assert_not_contains "$out$err" 'hunter22' "the unquoted password is never echoed"
+screened "an unquoted API token after a colon" 'credential assignment' 'API token: 9f8e7d6c5b4a'
+screened "a public IPv4 literal after user@" 'non-public host' 'ssh deploy@203.0.113.9 then restart'
+assert_not_contains "$out$err" '203.0.113.9' "the matched address is never echoed"
+screened "a bare public IPv4 literal" 'non-public host' 'The box answers on 8.8.4.4 today.'
+screened "a bare domain under a generic TLD" 'non-public host' 'Use jira.acme.app for tickets.'
+screened "a scheme-less single-label host:port" 'non-public host' 'Connect to buildbox:8080 first.'
+screened "a scp-style single-label host" 'non-public host' 'Copy it with scp pager.tar deploy@buildbox:/srv.'
+screened "a user@host with an unlisted dotted host" 'non-public host' 'ssh ops@build.acme then restart.'
+screened "a user@host with a bare single-label host" 'non-public host' 'ssh deploy@buildbox then restart'
+screened "a spaced API key name" 'credential assignment' 'API key: 9f8e7d6c5b4a'
+screened "a spaced access key name" 'credential assignment' 'access key: 9f8e7d6c5b4a'
+pass "a likely secret or internal host in the Task section or project name sends nothing and returns a kind-only reason"
+
+reset_log
+printf '%s\n' '# Charter' 'Own the pager domain.' '# Setup' 'boilerplate' > "$TMP_ROOT/no-task.md"
+TYPESAFE_API_KEY=$KEY run code out err "$TMP_ROOT/no-task.md" --project pager
+expect_code 0 "$code" "a brief without a Task section exits 0"
+assert_contains "$out" '  status: escalate' "a brief without a Task section is a non-clear outcome"
+assert_contains "$out" '  reason: task text not sent: no Task section in the brief' "a missing Task section is named"
+assert_absent "$LOG/argv" "a brief without a Task section never calls curl"
+reset_log
+printf '%s\n' '# Task' '' '# Setup' 'boilerplate' > "$TMP_ROOT/empty-task.md"
+TYPESAFE_API_KEY=$KEY run code out err "$TMP_ROOT/empty-task.md" --project pager
+assert_contains "$out" '  reason: task text not sent: no Task section in the brief' "an empty Task section is not sent"
+assert_absent "$LOG/argv" "an empty Task section never calls curl"
+pass "a brief without a recognizable Task section sends nothing and returns a non-clear outcome"
+
+# A Task code block of one fence kind that shows the other kind's marker must
+# not keep the fence open past the section: later scaffold stays local.
+reset_log
+write_response "$RESPONSE" rule_4 0.9
+{
+  printf '%s\n' '# Task' 'Fix the pager fence rendering.' '```md' '~~~' 'inside the example' '```' ''
+  printf '%s\n' '# Setup' 'Your steering inbox is /Users/someone/home/state/pager.inbox.' '' '# Home brief additions' 'BOILERPLATE-HOME-ADDITION'
+} > "$TMP_ROOT/mixed-fence.md"
+TYPESAFE_API_KEY=$KEY run code out err "$TMP_ROOT/mixed-fence.md" --project pager
+assert_contains "$out" '  status: clear' "a mixed-fence Task section is sent"
+body=$(cat "$LOG/body")
+assert_equals $'Fix the pager fence rendering.\n```md\n~~~\ninside the example\n```' "$(jq -r .state.task.brief <<<"$body")" "only the mixed-fence Task section rides in the state"
+assert_not_contains "$body" 'pager.inbox' "a local path after a mixed-fence Task section never leaves the machine"
+assert_not_contains "$body" 'BOILERPLATE-HOME-ADDITION' "scaffold after a mixed-fence Task section never leaves the machine"
+pass "a Task section's end follows spawn's fence-aware heading parser"
+
+for tagged in 'npx snyk@latest test' 'uses: actions/checkout@v4' 'Pin react@18.2.0 and tool@v1.2.3.'; do
+  reset_log
+  write_response "$RESPONSE" rule_4 0.9
+  printf '%s\n' '# Task' 'Bump the pager dependencies.' "$tagged" '' '# Setup' 'boilerplate' > "$TMP_ROOT/tagged.md"
+  TYPESAFE_API_KEY=$KEY run code out err "$TMP_ROOT/tagged.md" --project pager
+  assert_contains "$out" '  status: clear' "a version or dist-tag after @ is not a host: $tagged"
+done
+pass "a version or dist-tag after @ is sent while a single-label host after @ stays refused"
+
 # --- TypeSafe base: default, environment/.env precedence, and safe URLs ------
 while IFS='|' read -r base endpoint; do
   reset_log

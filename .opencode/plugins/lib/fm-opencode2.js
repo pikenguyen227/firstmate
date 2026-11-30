@@ -30,7 +30,7 @@ export function setupToolExecuteBefore(ctx, handler) {
 
 export function contextDirectory(ctx) {
   // OpenCode 2.0.x exposes the plugin's project as ctx.location.project.
-  const directory = ctx?.location?.project?.directory;
+  const directory = ctx?.location?.project?.directory ?? ctx?.location?.directory;
   return typeof directory === "string" ? directory : "";
 }
 

@@ -223,7 +223,7 @@ The per-item steps are the pane check of each window, each registered state chec
 A checkpoint touches at most once per `FM_WATCHER_CHECKPOINT_SECS` (default 30), so a cycle shorter than that touches the beacon once, at its top.
 The beacon therefore ages with the longest single step the watcher is inside, plus that interval and the poll wait, and not with the whole cycle.
 A cycle grows with the fleet (workers, registered process-event sources, remote secondmates), so a busy home can legitimately spend longer than the grace in one cycle while every step still returns.
-A watcher stuck inside one step reaches no checkpoint, so its beacon still goes stale, the guard still reports it, and the re-arm still evicts it past `FM_WATCHER_STALL_BOUND`.
+A watcher stuck inside one step reaches no checkpoint, so its beacon still goes stale, the guard still reports it, and a fresh re-arm observes then retires it under the stale-live-holder contract.
 A step with no bound of its own, such as an SSH call to an unreachable host, can still outlast the grace; `bin/fm-on.sh` bounds its own connection setup.
 
 A fixed 300-second grace default stops correctly bounding staleness once a home's `FM_POLL` reaches or exceeds it.
@@ -239,17 +239,10 @@ Both use `max(300, FM_POLL + 60)`.
 The default never drops below the historical 300-second floor for the common short-poll case, but grows with the poll cadence once that cadence would otherwise outrun it.
 `fm_poll_derived_grace` in `bin/fm-wake-lib.sh` is the single owner of that formula.
 
-That refusal has a ceiling.
-Once the live holder's beacon is stale past `FM_WATCHER_STALL_BOUND` (default three times the grace), the re-arm takes these steps:
-
-1. It re-verifies the holder against the lock's recorded identity.
-2. It retires the holder with TERM.
-3. It starts in the holder's place.
-
-A watcher wedged mid-cycle can therefore no longer refuse every replacement indefinitely.
-`bin/fm-watch.sh`'s header owns the exact wording and the survives-TERM fallback.
-Below that bound a stale beacon alone does not end an attached arm's watch of a live, identity-matched holder; a changed lock can end it sooner.
-At the bound the arm reports a typed stalled-holder failure so its owner's retry can replace the holder.
+That refusal is not the first answer for an identity-matched holder.
+A stale beacon may mean the machine slept, so a fresh re-arm observes the holder for a bounded interval, attaches when its beacon advances, and retires a holder whose beacon stays frozen.
+[`watcher-continuity.md`](watcher-continuity.md#stale-live-holder) owns that contract.
+An attached arm follows a live holder until its separate `FM_WATCHER_STALL_BOUND`, then reports a typed stalled-holder failure.
 `fm_watcher_stall_bound` in `bin/fm-wake-lib.sh` owns the shared derivation; `bin/fm-watch-arm.sh`'s header owns the exact attached-arm close behavior.
 
 The auto-arm hook additionally exports its resolved `FM_GUARD_GRACE` when it forks `bin/fm-watch-arm.sh`.

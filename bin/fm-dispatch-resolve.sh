@@ -43,9 +43,8 @@
 #   credential, and runs no credential tool, so a configuration installer can
 #   refuse an unsupported activation before it writes anything.
 #
-# What it does when on with at least one rule: one POST with the project name and the brief's
-#   `## Captain's intent` and `## Firstmate spec` sections, tagged when it is a
-#   scout brief (the whole brief when it has neither section), as state and
+# What it does when on with at least one rule: one POST with the project name and
+#   only the privacy-screened `# Task` body from the brief as state, and
 #   ONE Choice question whose options are every rule's `when` from
 #   config/crew-dispatch.json plus one fixed generic none option. The provider
 #   returns the matched rule, a probability per option, and a confidence. Everything

@@ -1078,7 +1078,7 @@ escalate_flush() {  # <state>
     log "outbox: ${ESCALATE_EVENTS} event(s) handed to the $FM_DAEMON_TRANSPORT wake path"
     unknown_wake_acknowledge_flushed "$state" "$buf" \
       || log "unknown-wake acknowledgement write failed; a delivered unknown wake may escalate again"
-    : > "$buf"; rm -f "${buf}.since" "$state/.subsuper-inject-wedged"
+    : > "$buf"; rm -f "${buf}.since"
     ESCALATE_KEPT_FULL=
     return 0
   fi
@@ -1499,7 +1499,7 @@ overdue_delivered_key() {  # <state> <task>
 }
 
 housekeeping() {  # <state>
-  local state=$1 now due f key task win marker age last max_defer oldest pause_secs marker_epoch until bounded_until pause_reason dialog_name persisted append_rc size seen_identity overdue_marker overdue_task pause_identity pause_size record
+  local state=$1 now due f key task win marker age last max_defer oldest hung_turn pause_secs marker_epoch until bounded_until pause_reason dialog_name persisted append_rc size seen_identity overdue_marker overdue_task pause_identity pause_size record
   now=$(_now)
   for overdue_marker in "$state"/.paused-overdue-*; do
     [ -f "$overdue_marker" ] || continue

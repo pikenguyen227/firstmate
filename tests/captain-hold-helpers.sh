@@ -41,22 +41,18 @@ run_lavish() {  # <home> <command args...>
     "$ROOT/bin/fm-procevent-lavish.sh" "$@"
 }
 
-# Arm now confirms that the review listener is running. Keep the fake poll
-# alive until the owning suite exits, with the fixture's normal hard ceiling.
-install_fake_lavish_listener() {  # <fakebin>
-  cat > "$1/lavish-axi" <<'SH'
+install_fake_lavish_listener() {  # <home>/fakebin
+  local fakebin=$1
+  fm_test_track_procevent_home "$(dirname "$fakebin")"
+  cat > "$fakebin/lavish-axi" <<'SH'
 #!/usr/bin/env bash
-if [ "${1:-}" = poll ]; then
-  elapsed=0
-  while [ "$elapsed" -lt "${FM_TEST_STUB_MAX_BLOCK_SECONDS:-120}" ] &&
-    kill -0 "${FM_TEST_SUITE_PID:-0}" 2>/dev/null; do
-    sleep 1
-    elapsed=$((elapsed + 1))
-  done
-fi
-exit 0
+case "${1:-}" in
+  --version) printf '0.1.79\n' ;;
+  poll) while :; do sleep 1; done ;;
+  *) exit 0 ;;
+esac
 SH
-  chmod +x "$1/lavish-axi"
+  chmod +x "$fakebin/lavish-axi"
 }
 
 # The generic process-event runner, run against this suite's isolated home and

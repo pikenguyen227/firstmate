@@ -2115,7 +2115,7 @@ assert_dirty_diagnostic() {
     done
     # Preserve the existing exemptions without counting them as leftovers.
     mkdir "$case_dir/wt/.claude"
-    touch "$case_dir/wt/.claude/settings.local.json" "$case_dir/wt/.fm-grok-turnend"
+    touch "$case_dir/wt/.claude/settings.local.json" "$case_dir/wt/.fm-kimi-turnend"
   fi
   before=$(git -C "$case_dir/wt" status --porcelain)
   rc=0
@@ -2134,7 +2134,7 @@ assert_dirty_diagnostic() {
   if [ "$kind" != tracked ]; then
     grep -Fq '00 proof scratch/' "$case_dir/stderr" || fail "$kind/$mode: scratch folder not named"
     grep -Fxq '  09-scratch.txt' "$case_dir/stderr" || fail "$kind/$mode: tenth path missing"
-    ! grep -q '10-scratch.txt\|11-scratch.txt\|\.claude/\|\.fm-grok-turnend' "$case_dir/stderr" \
+    ! grep -q '10-scratch.txt\|11-scratch.txt\|\.claude/\|\.fm-kimi-turnend' "$case_dir/stderr" \
       || fail "$kind/$mode: path list exceeded its bound or included exempt files"
     grep -Fq 'additional untracked paths omitted' "$case_dir/stderr" || fail "$kind/$mode: no truncation notice"
   else
@@ -2534,8 +2534,10 @@ test_forced_secondmate_dirty_child_return_warns_and_completes() {
 }
 
 test_secondmate_teardown_removes_its_pool_root_and_leaves_a_sibling() {
-  local case_dir home sibling pool_root sibling_root rc
+  local case_dir home sibling pool_root sibling_root rc XDG_STATE_HOME
   case_dir=$(make_case secondmate-pool-root)
+  XDG_STATE_HOME="$case_dir/xdg-state"
+  export XDG_STATE_HOME
   write_meta "$case_dir" local-only secondmate
   home="$case_dir/secondmate-home"
   sibling="$case_dir/sibling-home"

@@ -913,6 +913,9 @@ Verified 2026-10-06 with codex-cli 0.160.1.
 `codex --help` describes `--approve-for-me` as `Route approval requests through automatic review using the workspace-write sandbox`.
 A managed-settings reproduction showed that `--dangerously-bypass-approvals-and-sandbox --disable hooks` could leave user-reviewed approvals active even while the sandbox bypass applied.
 Replacing that flag with `--approve-for-me --disable hooks` selected automatic approval review and the workspace-write sandbox.
+On codex-cli 0.167.0, that flag pair is rejected as a sandbox conflict. The
+worker launch now uses `--approve-for-me -c features.hooks=false`, which the
+installed CLI accepts and still lists the `hooks` feature as disabled.
 
 A real worker in that posture appended its authorized Firstmate status channel, inspected its steering channel, queried the no-mistakes service, completed `git push --dry-run`, and completed a GitHub read.
 The networked operations initially required automatic review because the workspace-write sandbox begins with network access disabled, then completed after that review.
@@ -1191,7 +1194,7 @@ ok - pi (0.84.1): the doorbell reached a real worker, which acted and acked with
 ok - muse (Muse Code 0.2.1 (0.2.1-R1215.1)): the doorbell reached a real worker, which acted and acked with the mv
 ```
 
-All six installed harnesses honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
+All five installed harnesses honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
 The current pending-composer ring contract is owned by `bin/fm-task-inbox-lib.sh`.
 Kimi was not installed on the verification machine; its receive path is the same one-line-plus-shell contract, and the portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover every harness-independent half.
 This guard is the refresh command after any harness upgrade; it spends a small number of real tokens per installed harness, reports an absent harness explicitly, and refuses a run that verified nothing.

@@ -695,6 +695,7 @@ EOF
 
   cmp -s "$data_override/captain-shared.md" "$sm/data/captain-shared.md" \
     || fail "spawn convergence point did not copy shared captain preferences from FM_DATA_OVERRIDE"
+  cmp -s "$home/.env" "$sm/.env" || fail "spawn convergence point did not inherit Jev key"
   assert_shared_readonly "$sm/data/captain-shared.md"
   assert_absent "$w/herdr-calls" "spawn convergence point called herdr: $(cat "$w/herdr-calls" 2>/dev/null)"
   pass "spawn convergence point propagates data/captain-shared.md from FM_DATA_OVERRIDE"

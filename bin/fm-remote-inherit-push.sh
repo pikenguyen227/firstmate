@@ -100,7 +100,10 @@ while IFS= read -r rel; do
     case "$key_rc" in
       0)
         bytes=$(LC_ALL=C wc -c < "$snapshot" | tr -d ' ')
-        hash=$(sha256_file "$snapshot") || die "cannot hash the key payload"
+        if ! hash=$(sha256_file "$snapshot"); then
+          printf 'jev-hash-error\n' > "$TMP/item.$N.plan"
+          continue
+        fi
         printf 'jev-put %s %s\n' "$bytes" "$hash" > "$TMP/item.$N.plan"
         ;;
       3) printf 'jev-skip\n' > "$TMP/item.$N.plan" ;;
@@ -156,7 +159,14 @@ REMOTE_GENERATION=$("$SCRIPT_DIR/fm-on.sh" "$ID" fm-remote-inherit.sh generation
 case "$query_rc" in
   0) ;;
   2) REMOTE_GENERATION=0 ;;
-  *) exit "$query_rc" ;;
+  *)
+    for ((i = 1; i <= N; i++)); do
+      if [ "$(cat "$TMP/item.$i.rel")" = "$FM_JEV_KEY_REL" ] &&
+        [ "$(cat "$TMP/item.$i.plan")" != jev-skip ]; then
+        printf 'SECONDMATE_SYNC: secondmate %s: TYPESAFE_API_KEY not delivered: receiver generation query failed\n' "$ID" >&2
+      fi
+    done
+    exit "$query_rc" ;;
 esac
 case "$REMOTE_GENERATION" in ''|*[!0-9]*) die "receiver inheritance generation is malformed" ;; esac
 [ "${#REMOTE_GENERATION}" -le 18 ] || die "receiver inheritance generation is outside the supported range"
@@ -184,6 +194,8 @@ send_item() {  # <n>
     printf 'SECONDMATE_SYNC: TYPESAFE_API_KEY skipped\n' > "$TMP/item.$n.err"
   elif [ "$plan" = jev-error ]; then
     printf 'SECONDMATE_SYNC: secondmate %s: TYPESAFE_API_KEY not delivered: primary .env is unreadable or unsafe\n' "$ID" > "$TMP/item.$n.err"
+  elif [ "$plan" = jev-hash-error ]; then
+    printf 'SECONDMATE_SYNC: secondmate %s: TYPESAFE_API_KEY not delivered: cannot hash the key payload\n' "$ID" > "$TMP/item.$n.err"
   elif [ "$plan" = jev-put ]; then
     "$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put "$rel" "$bytes" "$hash" "$GENERATION" \
       < "$TMP/item.$n.snapshot" > "$TMP/item.$n.raw-out" 2> "$TMP/item.$n.raw-err" || rc=$?

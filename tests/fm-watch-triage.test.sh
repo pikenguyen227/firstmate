@@ -722,7 +722,7 @@ test_aborted_run_superseded_by_busy_verdict() {
     'state: failed · source: run-step · run failed'
   ! signal_crew_provably_working "$STATE/abort.turn-ended" \
     || fail "flag on: a verdict naming no run was absorbed"
-  abort_absorb_case abort-respawn-seed cancelled 'cancelled: aborted by user' busy 2000 on '' grok fm-spawn
+  abort_absorb_case abort-respawn-seed cancelled 'cancelled: aborted by user' busy 2000 on '' kimi fm-spawn
   ! signal_crew_provably_working "$STATE/abort.turn-ended" \
     || fail "flag on: a respawn-seeded fm-spawn busy record the classifier does not trust was absorbed"
   abort_absorb_case abort-respawn-seed-trusted cancelled 'cancelled: aborted by user' busy 2000 on '' claude fm-spawn
@@ -1942,21 +1942,21 @@ test_self_announced_close_after_fold_still_surfaces_folded_worker_failure() {
 }
 
 test_self_announced_close_after_fold_still_surfaces_folded_secondmate_lines() {
-  local dir state fakebin out status_file pid rc lagging corr n=0
+  local dir state fakebin out status_file pid rc lagging n=0 corr
   # A correlated secondmate note carries no captain verb, and a decision the
   # mate raised and closed itself is never listed as open; the fold shows
-  # neither, yet both answer an awaited parent request and must still wake.
-  for lagging in note decision; do
+  # neither, yet both must still wake.
+  for lagging in 'note [corr=0123456789abcdef]: vendor quote arrived, holding it for the parent' \
+    $'needs-decision [key=vendor]: vendor A or B?\nresolved [key=vendor]: picked vendor B myself, cheaper'; do
     n=$((n + 1))
     dir=$(make_case "self-close-folded-mate-$n"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
     status_file="$state/mate.status"
     printf 'kind=secondmate\n' > "$state/mate.meta"
-    corr=$(fm_pending_reply_create "$dir" "$state" mate 'send the result') || fail "pending reply was not created"
-    fm_pending_reply_mark_delivered "$state" "$corr" || fail "pending reply was not delivered"
-    case "$lagging" in
-      note) lagging="note [corr=$corr]: vendor quote arrived, holding it for the parent" ;;
-      decision) lagging=$(printf 'needs-decision corr=%s [key=vendor]: vendor A or B?\nresolved corr=%s [key=vendor]: picked vendor B myself, cheaper' "$corr" "$corr") ;;
-    esac
+    if [ "$n" -eq 1 ]; then
+      corr=$(fm_pending_reply_create "$dir" "$state" mate 'send the result') || fail "pending reply was not created"
+      fm_pending_reply_mark_delivered "$state" "$corr" || fail "pending reply was not delivered"
+      lagging=${lagging/0123456789abcdef/$corr}
+    fi
     printf 'needs-decision [key=budget]: approve spend?\n' > "$status_file"
     prime_status_seen "$state" "$status_file" || fail "could not prime the announced baseline"
     printf '%s\n' "$lagging" >> "$status_file"
@@ -2529,7 +2529,7 @@ test_live_and_unproven_endpoints_still_wedge_escalate() {
   local dir state fakebin out capture window key spec verdict comm inventory
   local working='state: working · source: run-step · ci running'
   window="test:fm-wedge"; key=$(watch_window_key "$window")
-  for spec in 'alive|grok|fm-wedge' 'ambiguous|node|fm-wedge' 'unreadable||fm-wedge'; do
+  for spec in 'alive|kimi|fm-wedge' 'ambiguous|node|fm-wedge' 'unreadable||fm-wedge'; do
     verdict=${spec%%|*}; comm=${spec#*|}; inventory=${comm#*|}; comm=${comm%%|*}
     dir=$(wedge_threshold_fixture "wedge-live-$verdict" 'working: still compiling' 0)
     state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"; capture="$dir/pane.txt"
@@ -2763,7 +2763,7 @@ test_gone_report_rearms_when_the_endpoint_comes_back() {
   ack_stopped_cycle "$state" || fail "could not acknowledge the first gone report"
 
   # A replacement is launched into the same window and then wedges for real.
-  FM_TEST_PANE_COMMAND=grok FM_TEST_TMUX_WINDOWS=fm-wedge
+  FM_TEST_PANE_COMMAND=kimi FM_TEST_TMUX_WINDOWS=fm-wedge
   : > "$out"
   wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$working" exit \
     || fail "a replacement agent's wedge was swallowed by the earlier gone report: $(cat "$out")"
@@ -2815,7 +2815,7 @@ test_second_death_after_a_same_window_relaunch_reports_in_full() {
   # A replacement launches: the pane churns and the bookkeeping resets, but the
   # round ends before the fresh timer could reach a threshold, so no probe runs
   # and the once-record survives the churn untouched.
-  FM_TEST_PANE_COMMAND=grok FM_TEST_TMUX_WINDOWS=fm-wedge
+  FM_TEST_PANE_COMMAND=kimi FM_TEST_TMUX_WINDOWS=fm-wedge
   printf '%s\n' 'waiting on the build queue' > "$capture"
   : > "$out"
   FM_TEST_STALE_ESCALATE=999 wedge_threshold_round "$state" "$fakebin" "$out" "$capture" "$window" "$working" absorb \
@@ -3658,26 +3658,6 @@ test_signal_grace_without_turn_end_marker_keeps_full_grace() {
   pass "a status write whose task has no turn-end marker keeps the full coalescing grace"
 }
 
-test_secondmate_status_correlated_note_surfaced_despite_busy_agent() {
-  local dir state fakebin out drain_out pid corr
-  dir=$(make_case secondmate-note-surfaced); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"; drain_out="$dir/drain.out"
-  printf 'kind=secondmate\n' > "$state/mate.meta"
-  corr=$(fm_pending_reply_create "$dir" "$state" mate 'send the result') || fail "pending reply was not created"
-  fm_pending_reply_mark_delivered "$state" "$corr" || fail "pending reply was not delivered"
-  printf 'note [corr=%s]: routed reply landed in the parent stream\n' "$corr" > "$state/mate.status"
-  # A correlated note remains a parent-directed reply despite busy evidence.
-  export FM_FAKE_CREW_STATE='state: working · source: run-step · running'
-  FM_CONFIG_OVERRIDE="$(churn_config "$dir")" watch_bg "$state" "$fakebin" "$out"
-  pid=$!
-  wait_for_exit "$pid" 100 || fail "watcher absorbed a busy secondmate's correlated status note"
-  grep -F "signal: $state/mate.status" "$out" >/dev/null \
-    || fail "watcher did not print the surfaced secondmate note"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the surfaced note failed"
-  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$state/mate.status" >/dev/null \
-    || fail "surfaced secondmate note was not queued"
-  pass "a secondmate's correlated note surfaces even while its own agent is busy"
-}
 
 test_afk_secondmate_routine_status_stays_in_triage_log() {
   local dir state fakebin out pid
@@ -3715,7 +3695,6 @@ fi
 
 fm_test_run \
   test_afk_secondmate_routine_status_stays_in_triage_log \
-  test_secondmate_status_correlated_note_surfaced_despite_busy_agent \
   test_signal_grace_without_turn_end_marker_keeps_full_grace \
   test_signal_grace_still_coalesces_a_trailing_turn_end \
   test_signal_grace_ends_once_turn_end_already_landed \

@@ -1149,49 +1149,6 @@ arm_count() {  # <dir>
   wc -l < "$1/state/arm-ran" | tr -d ' '
 }
 
-# The recycled chain must still be treated as the owner: arm, no diagnostic,
-# lock accepted, line 1 naming <expected-lock-pid>, and the sidecar either
-# byte-identical to the one the owner wrote or, when <expected-session-id> is
-# given, re-keyed to that id. An owned actionable close records two arm
-# invocations - the foreground arm plus the handling successor the hook starts
-# before the rewake - so the cumulative <expected-arms> grows by two for every
-# owned phase.
-expect_phase_owned() {  # <dir> <n> <expected-arms> <expected-lock-pid> <label> [<expected-session-id>]
-  local dir=$1 n=$2 arms=$3 lock_pid=$4 label=$5 session_id=${6:-}
-  expect_code 2 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not rewake"
-  [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: expected $arms arm(s), got $(arm_count "$dir")"
-  [ "$(epoch_outcome "$dir")" = rewake ] || fail "$label: no rewake claim was recorded, got: $(epoch_outcome "$dir")"
-  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: the turn-end guard did not allow the stop"
-  if grep -q 'OWNED BY ANOTHER LIVE SESSION' "$dir/state/phase-$n/guard.out"; then
-    fail "$label: the turn-end guard took the foreign-owner exit: $(cat "$dir/state/phase-$n/guard.out")"
-  fi
-  expect_code 0 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh refused the session's own lock: $(cat "$dir/state/phase-$n/lock.out")"
-  [ "$(phase_value "$dir" "$n" lock-after)" = "$lock_pid" ] \
-    || fail "$label: lock line 1 is $(phase_value "$dir" "$n" lock-after), expected $lock_pid"
-  if [ -n "$session_id" ]; then
-    [ "$(phase_value "$dir" "$n" session-after)" = "$session_id" ] \
-      || fail "$label: the session sidecar names $(phase_value "$dir" "$n" session-after), expected $session_id"
-  else
-    cmp -s "$dir/state/phase-$n/session-after" "$dir/sidecar-initial" \
-      || fail "$label: the session sidecar is not byte-identical to the one the owner wrote"
-  fi
-}
-
-# Not the owner: no arm, the guard's foreign-owner diagnostic naming the live
-# owner, and the lock refusal naming both the owner pid and its recorded id.
-expect_phase_foreign() {  # <dir> <n> <expected-arms> <owner-pid> <label>
-  local dir=$1 n=$2 arms=$3 owner=$4 label=$5
-  expect_code 0 "$(phase_value "$dir" "$n" hook.rc)" "$label: the Stop auto-arm did not stand down"
-  [ "$(arm_count "$dir")" = "$arms" ] || fail "$label: a non-owner armed: $(arm_count "$dir") arm(s), expected $arms"
-  expect_code 0 "$(phase_value "$dir" "$n" guard.rc)" "$label: a non-owner Stop did not end safely"
-  grep -q "OWNED BY ANOTHER LIVE SESSION.*lock owner pid $owner" "$dir/state/phase-$n/guard.out" \
-    || fail "$label: the guard did not report the live owner $owner: $(cat "$dir/state/phase-$n/guard.out")"
-  expect_code 1 "$(phase_value "$dir" "$n" lock.rc)" "$label: fm-lock.sh accepted a lock this session does not own"
-  grep -q "another live firstmate session holds the lock (pid $owner, session S1)" "$dir/state/phase-$n/lock.out" \
-    || fail "$label: the refusal did not name the owner pid and recorded session: $(cat "$dir/state/phase-$n/lock.out")"
-  [ "$(phase_value "$dir" "$n" lock-after)" = "$owner" ] || fail "$label: a non-owner rewrote the lock"
-}
-
 # A same-session confirmation must refresh a /clear re-key even while another
 # process holds .lock.acquire. The prior-session-sweep-is-finishing refusal is
 # a takeover rule and does not apply here; the confirmation waits, then writes

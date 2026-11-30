@@ -303,7 +303,7 @@ So it never stops the owner's host or watcher or releases its leases.
 ### A host that dies without a close
 
 The host's owner retries it.
-Codex's checkpoint see it as a failed cycle and start the next one.
+Codex's checkpoints see it as a failed cycle and start the next one.
 The native Codex park reports the failure through its queue delivery and bounded retry owner.
 Before it arms, the next host does two things:
 

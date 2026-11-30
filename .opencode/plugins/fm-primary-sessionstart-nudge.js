@@ -64,7 +64,7 @@ function installSessionstartNudge(ctx) {
   const anchor = contextDirectory(ctx);
   let rootPromise = null;
   const getRoot = () => (rootPromise ??= resolveRoot(anchor));
-  setupEventSubscription(ctx, async (event) => {
+  return setupEventSubscription(ctx, async (event) => {
     // A resumed session can receive its first input without a new created event.
     if (!["session.created", "session.inbox.enqueued"].includes(eventType(event))) return;
     const sessionID = eventSessionID(event) || eventProperties(event).info?.id;
@@ -88,6 +88,6 @@ export default {
   id: "fm.primary.sessionstart-nudge",
   server: FmPrimarySessionstartNudge,
   setup(ctx) {
-    installSessionstartNudge(ctx);
+    return installSessionstartNudge(ctx);
   },
 };

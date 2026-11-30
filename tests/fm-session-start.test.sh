@@ -2548,7 +2548,7 @@ EOF
   printf '# Firstmate\n' > "$root/AGENTS.md"
   ln -s "$ROOT/bin" "$root/bin"
   mkdir -p "$w/vendor"
-  cp "$(command -v bash)" "$w/vendor/codex"
+  fm_test_copy_named_bash "$w/vendor/codex"
   codex="$w/vendor/codex"
   hook=$(jq -er '.hooks.SessionStart[0].hooks[0].command' "$ROOT/.codex/hooks.json") \
     || fail "the tracked Codex SessionStart hook command could not be read"
@@ -2563,7 +2563,7 @@ EOF
   # as a Codex session started in the home does. The subshell keeps the cd out
   # of the suite's own shell.
   # shellcheck disable=SC2016 # $FM_TEST_HOOK must expand in the codex-named shell, not here.
-  out=$(cd "$ROOT" && env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  out=$(cd "$ROOT" && env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u FM_SUPERVISION_ACTOR -u FM_SUPERVISION_PRIMARY_HARNESS \
     HOME="$profile_home" FM_HOME="$home" FM_ROOT_OVERRIDE="$root" PATH="$fakebin:$BASE_PATH" \
     FM_TEST_HOOK="$hook" "$codex" -c \
@@ -2597,7 +2597,7 @@ FIXTURE
   assert_not_contains "$normal" "RE-EMIT CUE" "a normal start printed the re-emit cue"
 
   reemit=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ PATH="$fakebin:$BASE_PATH" \
-    env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+    env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS \
     "$SESSION_START" --reemit)
   [ "${#reemit}" -gt 10000 ] || fail "re-emit fixture did not exceed the hook output limit"
   head2k=$(printf '%s' "$reemit" | head -c 2000)
@@ -3209,14 +3209,14 @@ EOF
   mkdir -p "$root/state" "$root/data" "$root/config"
 
   # Home is the checkout, FM_HOME exported, no marker: today's wording, no cause line.
-  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT FM_FAKE_HARNESS=omp \
+  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS FM_FAKE_HARNESS=omp \
     FM_HOME="$root" FM_ROOT_OVERRIDE="$root" PATH="$fakebin:$BASE_PATH" "$SESSION_START")
   assert_contains "$out" "OMP_WATCH_EXTENSION: not loaded - restart omp with this home as its working directory" "omp diagnostic lost today's wording for the checkout home"
   assert_not_contains "$out" "fm <project>" "omp diagnostic named the launcher for the checkout home"
   assert_not_contains "$out" "OMP_WATCH_CAUSE" "omp diagnostic named a cause that no fact establishes"
 
   # FM_HOME unset in the process environment.
-  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT -u FM_HOME FM_FAKE_HARNESS=omp \
+  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_HOME FM_FAKE_HARNESS=omp \
     FM_ROOT_OVERRIDE="$root" PATH="$fakebin:$BASE_PATH" "$SESSION_START")
   assert_contains "$out" "OMP_WATCH_EXTENSION: not loaded - restart omp with this home as its working directory" "omp diagnostic lost the checkout wording with FM_HOME unset"
   assert_not_contains "$out" "OMP_WATCH_CAUSE" "omp diagnostic named a cause for the checkout home with FM_HOME unset"
@@ -3224,7 +3224,7 @@ EOF
   # Marker names a pid that is not this session.
   install_omp_extension_fixtures "$root"
   write_omp_loaded_markers "$root" "$root" 424242
-  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT FM_FAKE_HARNESS=omp \
+  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS FM_FAKE_HARNESS=omp \
     FM_HOME="$root" FM_ROOT_OVERRIDE="$root" PATH="$fakebin:$BASE_PATH" "$SESSION_START")
   assert_contains "$out" "OMP_WATCH_EXTENSION: not loaded" "stale-pid marker must still report not loaded"
   assert_contains "$out" "OMP_WATCH_CAUSE: the extension marker $root/state/.omp-watch-extension-loaded names pid 424242, which is not this session" "omp diagnostic did not name the foreign marker pid"

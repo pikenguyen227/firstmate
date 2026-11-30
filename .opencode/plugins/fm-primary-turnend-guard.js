@@ -102,7 +102,7 @@ function installTurnendGuard(ctx) {
   let rootPromise = null;
   const getRoot = () => (rootPromise ??= resolveRoot(anchor));
   const latch = createTurnEndLatch();
-  setupEventSubscription(ctx, async (event) => {
+  return setupEventSubscription(ctx, async (event) => {
     const sessionID = latch(event);
     if (!sessionID) return;
 
@@ -135,6 +135,6 @@ export default {
   id: "fm.primary.turnend-guard",
   server: FmPrimaryTurnendGuard,
   setup(ctx) {
-    installTurnendGuard(ctx);
+    return installTurnendGuard(ctx);
   },
 };
