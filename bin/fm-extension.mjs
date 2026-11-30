@@ -957,8 +957,8 @@ async function sleep(milliseconds) {
 
 async function capturedProcessOutput(command, args, maxBytes = 8192, extraEnv = {}) {
   const child = spawn(command, args, {
-    // TZ matches fm_pid_identity in bin/fm-wake-lib.sh, whose identities pidIdentity reads.
-    env: { PATH: sanitizedPath(), LANG: "C", LC_ALL: "C", TZ: "UTC0" },
+    // The default TZ matches fm_pid_identity; the legacy identity read omits it.
+    env: { ...extraEnv, PATH: sanitizedPath(), LANG: "C", LC_ALL: "C" },
     shell: false,
     stdio: ["ignore", "pipe", "ignore"],
   });

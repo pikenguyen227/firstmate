@@ -107,7 +107,7 @@ session_start_completed() {
   lock_pid=$(cat "$STATE/.lock" 2>/dev/null) || return 1
   completion_pid=$(cat "$COMPLETION_FILE" 2>/dev/null) || return 1
   fm_session_pid_valid "$lock_pid" || return 1
-  [ "$completion_pid" = "$lock_pid" ]
+  fm_session_lock_names_pid "$STATE" "$completion_pid"
 }
 
 if [ -z "$SOURCE" ] && [ ! -t 0 ]; then

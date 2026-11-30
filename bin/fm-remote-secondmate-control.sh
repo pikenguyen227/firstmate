@@ -334,7 +334,7 @@ cmd_launch() {
 # re-resolve it here would silently drift the mate onto another runtime. `default`
 # explicitly clears an absent parent pin; `-` remains its compatibility spelling.
 cmd_relaunch() {
-  local id=$1 harness=$2 model=$3 effort=$4
+  local id=$1 harness=$2 model=$3 effort=$4 journal journal_before control_rc=0
   local -a control_args relaunch_env
 
   validate_id "$id"
@@ -361,7 +361,18 @@ cmd_relaunch() {
     FM_CONFIG_OVERRIDE="$TARGET_HOME/config" FM_SKIP_SECONDMATE_INHERIT=1
     FM_SKIP_SECONDMATE_SYNC=1)
   [ "$REMOTE_ENDPOINT_BACKEND" != herdr ] || relaunch_env=("HERDR_SESSION=$REMOTE_HERDR_SESSION" "${relaunch_env[@]}")
-  env "${relaunch_env[@]}" "$SCRIPT_DIR/fm-control.sh" "${control_args[@]}"
+  journal="$CONTROL_STATE/$id.control-relaunch"
+  journal_before=$({ cksum < "$journal"; } 2>/dev/null || printf 'none')
+  env "${relaunch_env[@]}" "$SCRIPT_DIR/fm-control.sh" "${control_args[@]}" || control_rc=$?
+  if [ "$control_rc" -ne 0 ]; then
+    if [ "$({ cksum < "$journal"; } 2>/dev/null || printf 'none')" = "$journal_before" ]; then
+      printf 'relaunch_phase=untouched\n'
+    else
+      printf 'relaunch_phase=%s\n' "$(sed -n 's/^phase=//p' "$journal" 2>/dev/null | tail -1)"
+      printf 'relaunch_rollback=%s\n' "$(sed -n 's/^rollback=//p' "$journal" 2>/dev/null | tail -1)"
+    fi
+    return "$control_rc"
+  fi
   # A parent tracking this route needs the identity the relaunch actually
   # produced, not the one it asked for, so it can republish its own record the
   # same way cmd_launch's caller already does. Reading it back from the

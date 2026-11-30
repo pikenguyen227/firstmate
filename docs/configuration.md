@@ -102,6 +102,7 @@ Each effective `FM_HOME` contains private operational directories.
 - Captain preferences and optional shared captain preferences.
 - Learnings, backlog, briefs, scout reports, optional task status archives, and the optional per-task no-mistakes pipeline-spend ledger.
 - Explicitly installed content-addressed extension packages under `data/extensions/packages/`.
+- Append-only task lifecycle events under `data/lifecycle/` (`bin/fm-lifecycle-lib.sh`).
 
 `state/` holds runtime records:
 
@@ -1350,6 +1351,20 @@ The file is created lazily on first learning and follows the internal [`stow` sk
 
 There is no shared learnings file by captain decision.
 
+## Project map (data/project-map.md)
+
+Each second mate keeps agent-only notes on its own projects - a pointer to each project's vault index plus fleet and tool facts on this machine - in its local, gitignored `data/project-map.md`, so a fresh start finds each project's knowledge instead of re-scanning the project.
+A primary home keeps one only for projects it works on directly.
+The session-start context digest prints it after `data/learnings.md`, or `ABSENT` when no map exists yet.
+The map is the home's own notes and never goes into any repository; project knowledge itself lives in each project's vault, whose convention the internal [`project-vault` skill](../.agents/skills/project-vault/SKILL.md) owns.
+The internal [`stow` skill](../.agents/skills/stow/SKILL.md#project-map-dataproject-mapmd) owns its shape, update rule, and aging-tier curation.
+
+## Where-I-left-off note (data/left-off.md)
+
+Every home keeps one short local, gitignored `data/left-off.md` naming its current focus, each open thread and whom it waits on, and anything a fresh start must do first.
+The session-start context digest prints it first among the memory files, or `ABSENT` when no note exists yet, so a fresh start reads it without a separate lookup.
+Each `/stow` pass, and the persist step before a persist-gated second-mate restart, rewrites it whole rather than appending; the internal [`stow` skill](../.agents/skills/stow/SKILL.md#where-i-left-off-note-dataleft-offmd) owns its contents and rewrite rule.
+
 ## External memory tiers (Memory layering section)
 
 A home may declare memory stores outside firstmate, such as MCP-served knowledge stores, as authoritative for named classes of knowledge.
@@ -2250,8 +2265,8 @@ This single-provider table is separate from the frozen legacy mapping used by `f
 
 - `ultra` is native-only: the model-aware validation contract and launch mapping are owned by `bin/fm-harness.sh validate-native-effort` and `bin/fm-spawn.sh` respectively.
 - Codex `max` is valid when the profile selects `gpt-5.6-luna`, whose installed catalog entry supports that reasoning level.
-- On pane backends, an omitted model or effort means the selected harness uses its own default for that axis; [T3 selection](t3code-backend.md#provider-instances-and-models) owns server-backed defaults.
-- OpenCode receives the effort as its default `build` agent's `variant`, keyed to the resolved model, inside the `OPENCODE_CONFIG_CONTENT` JSON its launch already writes (the per-model reasoning-effort field of the config schema, verified on opencode 1.18.32); with no model resolved, the effort is recorded in task metadata but omitted from the launch.
+- On pane backends, an omitted model or effort means the selected harness uses its own default for that axis, except on Codex: [`bin/fm-codex-launch-lib.sh`](../bin/fm-codex-launch-lib.sh) fills each omitted axis and raises the per-launch project-document budget until the effective instruction chain fits the default. [T3 selection](t3code-backend.md#provider-instances-and-models) owns server-backed defaults.
+- OpenCode 2 receives the selected model and effort in the `OPENCODE_CONFIG_CONTENT` JSON its launch writes; the effort is its default `build` agent's `variant`, keyed to the resolved model. With no model resolved, the effort is recorded in task metadata but omitted from the launch.
 - Every profile array is an implicit quota-aware choice resolved through `quota-array-dispatch`.
 - A rule's optional `select` accepts `quota-balanced`, the same choice named explicitly, or `ladder`, which declares that each quota pool's profiles are listed from stronger to cheaper: within one pool, the profiles that draw on the same provider account's quota, the first profile that passes every gate is the pool's candidate and the later ones are held back, so profile floors step the pool down as its quota falls, while pools are still ranked against each other as `quota-array-dispatch` describes.
   A ladder never reorders pools or crosses one, and without it profiles sharing a pool stay a genuine tie.
@@ -2297,6 +2312,8 @@ Trailing slashes are removed before appending `/v1/systemone`, so `TYPESAFE_BASE
 To select a gateway-specific model ID, set `FM_DISPATCH_PROVIDER=typesafe` and `FM_DISPATCH_MODEL` to that ID.
 The selected provider needs a non-empty key from the environment, else `.env`, else, for `typesafe` and `openrouter` only, the credential source the home declares for that provider; `systemone` is the exception, where an absent `FM_DISPATCH_API_KEY` means the request carries no `Authorization` header.
 
+In this fork, the primary's `.env` assignment is inherited at secondmate seed, launch/relaunch, bootstrap, and config push under the [key-only inheritance contract](../.agents/skills/secondmate-provisioning/SKILL.md); an environment-only key is not persisted or propagated, and a failed delivery only warns with `SECONDMATE_SYNC`.
+
 Off means one `dispatch-resolve: off` line on stderr, nothing on stdout, exit 0, and no network call, so firstmate dispatches exactly as it does without the tool.
 A declared credential source that cannot supply its key is not off; see "Credential source declaration" below.
 This section is the single owner of the tool's operator contract; the script header owns its exact flags and output lines, and "Crew dispatch profiles" above owns the declared top-level, rule, and profile fields it applies.
@@ -2313,11 +2330,13 @@ Firstmate invokes the resolve path directly after writing the brief, without a p
 
 **What the model receives**
 
-When on and at least one rule exists, the tool sends the project name and the brief's task-specific text as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule; the model never sees quota, catalogs, `why`, `use`, approvals, or confidence floors.
+When on and at least one rule exists, the tool sends the project name and only the brief's top-level `# Task` section as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule.
 OpenRouter's Decisions API and a `systemone` host accept the same Choice request shape and return the same typed answer, including confidence and a probability per option.
 For OpenAI's Decisions API the resolver rewrites that request into OpenAI's shape - the state as JSON text `input` and one `choice` question named `rule` whose `choices` are the same options - and maps the answer's per-option probability array back; a refusal, a missing or duplicated rule answer, or duplicated option values is rejected as malformed.
 Every provider then uses the same response validation and post-model gates.
-The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
+The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract.
+Job instructions may go to the configured model provider only when they carry no sensitive information, so a conservative pattern screen checks that exact text first for likely secrets, connection strings, private or link-local addresses, internal-looking hostnames, and any host outside a fixed list of well-known public domains, including a scheme-less `host:port` or `user@host` and any IPv4 literal outside loopback; a version or dist-tag after `@` is not read as a host.
+A screen match, a brief with no non-empty Task section, or a missing screen tool sends nothing and returns `escalate` with a `task text not sent:` reason that names only the kind of match, never the matched text.
 
 The screened Task text includes its nested headings but no scaffold-derived kind or delivery-mode tag.
 There is no whole-brief fallback; task-specific headings outside a non-empty top-level `# Task` do not authorize sending any text.
@@ -3981,6 +4000,7 @@ FM_TOOL_UPDATE_INTERVAL=900   # seconds between watched-tool probe sweeps; 0 pro
 FM_TOOL_UPDATE_PROBE_SECS=5   # 1..30 seconds allowed for one version or git probe
 FM_TOOL_UPDATE_BUDGET_SECS=20   # 1..120 seconds allowed for a whole watched-tool sweep; cut to fit FM_CHECK_TIMEOUT, and the cut is reported
 FM_TOOL_UPDATE_NOW=     # test override for the watched-tool sweep clock; the sweep budget still uses real time
+FM_LIFECYCLE=on               # "off" disables the lifecycle event feed; bin/fm-lifecycle-lib.sh owns its other tunables
 FM_PROCEVENT_MAX_OUTPUT_BYTES=1048576   # bound on one captured process-to-event result
 FM_PROCEVENT_CLAIM_ROOT=                # machine-wide source claim root; default $XDG_STATE_HOME/firstmate/procevent-claims
 FM_PROCEVENT_OWNER_LEASE_SECONDS=600    # how long a source runner keeps going with no activity in its owning home; 1..86400
@@ -4002,6 +4022,7 @@ FM_IMAP_PORT=993   # mail-plane IMAP server port
 FM_SMTP_HOST=      # mail-plane SMTP server hostname
 FM_SMTP_PORT=465   # mail-plane SMTP server port
 FMX_PAIRING_TOKEN=      # Relay pairing token; .env opt-in authorizes replies and eligible lifecycle actions
+FM_OUTBOX_HUNG_TURN_SECS=3600      # Claude/Codex: max outbox digest age behind a still-busy turn before the wedge alarm
 FMX_RELAY_URL=https://myfirstmate.io   # optional Relay endpoint override, mainly for local relay development
 FMX_ENV_FILE=           # optional alternate .env file for direct Relay client invocations; bootstrap still checks $FM_HOME/.env
 FMX_DRY_RUN=            # truthy previews Relay replies and dismissals to state/x-outbox/ without posting or requiring a token
@@ -4039,10 +4060,11 @@ FM_WATCH_REARM_RETRY_LIMIT=5   # Pi/OpenCode adapter launch-failure retries befo
 FM_WATCH_CYCLE_LOG_MAX_BYTES=262144   # size cap for the arm-owned watcher lifecycle ledger
 FM_WATCH_CYCLE_LOG_KEEP_LINES=1000   # newest complete lifecycle rows considered when the ledger is capped
 FM_WATCH_EXTENSION_LOG_KEEP_LINES=0   # opt-in Pi extension diagnostic log (state/.watch-extension.log); unset, empty, non-numeric, zero, or negative disables logging, a positive value keeps that many newest rows; logging never changes supervision behavior
+FM_WATCHER_STALE_OBSERVE=    # defaults to FM_POLL+30; seconds a re-arm watches a live identity-matched holder with a stale beacon before retiring it, attaching instead if its beacon advances (docs/watcher-continuity.md "Stale live holder")
 FM_WATCHER_STALE_GRACE=300   # defaults to FM_GUARD_GRACE if set, else the poll-derived grace (docs/turnend-guard.md "Guard grace and the poll cadence"); seconds before a fresh arm refuses a live holder's stale beacon (attached arms: FM_WATCHER_STALL_BOUND)
 FM_WATCHER_STALL_BOUND=       # live-holder stall bound; default and arm/re-arm behavior: docs/turnend-guard.md "Guard grace and the poll cadence"
 FM_WATCHER_CHECKPOINT_SECS=30   # minimum seconds between the watcher's mid-cycle beacon touches; a cycle shorter than this touches the beacon once, at its top (docs/turnend-guard.md "Guard grace and the poll cadence")
-FM_SIGNAL_GRACE=30      # seconds to coalesce nearby status and turn-end signals into one wake
+FM_SIGNAL_GRACE=30      # longest seconds to coalesce nearby signals; ends early once every pending status write has its turn-end
 FM_WATCHER_CLEANUP_LOCK_BOUND=   # optional watcher EXIT marker-lock wait; default and validation: docs/watcher-continuity.md
 FM_TURNEND_CHURN_ABSORB_SECS=900   # longest one endpoint's bare turn-ends may be deferred on pane-churn evidence alone; only consulted when config/turnend-churn-absorb is present
 FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # captain-relevant status regex; nonterminal progress verbs remain excluded even when their prose matches
@@ -4055,6 +4077,9 @@ FM_PAUSE_UNDATED_MAX_SECS=86400   # seconds before an undated worker pause becom
 FM_SECONDMATE_WAKE_STALL_SECS=180  # minimum interval with no change of the oldest actionable foreign wake-queue row (it advances as the mate drains, and a queue reprovisioned under the same task id starts a fresh interval at whatever sequence it restarts) before an endpoint-recorded local secondmate produces one durable parent wake-loop-stall notification for that no-progress episode; a mate that is provably inside an active turn (an exact busy verdict) does not escalate until that same no-progress interval reaches FM_BUSY_TURN_MAX_SECS above; a mate whose busy class is exactly idle, whose agent is alive, and whose composer is not pending is rung once so its own home can drain, and the parent notification is withheld until that same row stays frozen for another stall interval; unknown or ring-unsafe panes keep the parent alarm; declared external-wait pause rows are excluded, and zero or invalid values use 180
 FM_SECONDMATE_LIVENESS_SECS=60   # seconds between watcher probes of each registered secondmate's recorded endpoint; bin/fm-secondmate-liveness-lib.sh owns recovery actions and refusal rules; zero or invalid values use 60
 FM_SECONDMATE_LIVENESS_TIMEOUT=120   # seconds allowed separately for a watcher-driven relaunch's per-home lock wait and its spawn execution; a lock-wait timeout skips recovery without touching the endpoint or recording an attempt; zero or invalid values use 120
+FM_SECONDMATE_PARKED_GATE_SECS=1200   # seconds a ship or scout worker inside an endpoint-recorded local secondmate home may sit parked on an undecided validation gate (bin/fm-crew-state.sh, read with that home, reports `state: parked`) before the watcher queues one `check: secondmate worker parked: mate=<id> task=<task> gate=<gate> idle=<seconds>s` wake; one wake per parked episode, a still-parked gate re-alerts only after a further interval, a changed gate starts a new episode, and running validation, paused or captain-held work, and a gate the mate already answered never alert; read-only toward the mate's home; zero or invalid values use 1200
+FM_SECONDMATE_PARKED_GATE_POLL_SECS=300   # minimum seconds between the watcher's parked-gate scans of live ship and scout workers in secondmate homes (a worker the mate's status log records as `done:`, or whose meta is gone, is not read); zero or invalid values use 300
+FM_SECONDMATE_PARKED_GATE_BUDGET_SECS=20   # seconds one parked-gate scan may spend before it starts no further reads (each read is bounded at 10 seconds, the state reader's own per-call no-mistakes timeout; the scan makes no model, agent or classifier calls); workers left unread keep their episodes and are read first on the next scan, and a failed, timed-out or empty read also keeps its episode; zero or invalid values use 20
 FM_SECONDMATE_LIVENESS_MAX_ATTEMPTS=3   # automatic relaunch attempts allowed per mate inside the window before the watcher parks auto-relaunch behind state/.secondmate-relaunch-bound-<id> and escalates once; a later live probe clears the marker and restores the full attempt budget (the ledger keeps its history behind a `rearmed` row); zero or invalid values use 3
 FM_SECONDMATE_LIVENESS_WINDOW_SECS=3600   # window the relaunch bound counts state/.secondmate-relaunch-<id> attempt lines over; the file is also the durable per-mate relaunch record; zero or invalid values use 3600
 FM_WEDGE_DEMAND_INSPECT_COUNT=3    # consecutive provably-working stale escalations on the same unchanged pane before demand-deep-inspection is added

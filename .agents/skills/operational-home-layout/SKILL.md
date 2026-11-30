@@ -30,6 +30,7 @@ config/secondmate-accounts/<id>/claude-account config/secondmate-accounts/<id>/p
 config/secondmate-accounts/<id>/omp-profile  optional PRIMARY-home omp profile name for one local omp secondmate's own agent (`omp --profile <name>`); LOCAL, gitignored, not inherited; absent adds no flag; see docs/configuration.md "Per-secondmate omp profile"
 config/crew-dispatch.json  optional crewmate dispatch profiles; LOCAL, gitignored; firstmate-maintained but human-editable natural-language rules that choose a per-task harness/model/effort profile (section 4). Inherited by secondmate homes
 config/project-capacity  optional per-machine count of workers each named project admits at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Project capacity"
+config/strategy  optional token and autonomy strategy selection (full, balanced, or lean) written by bin/fm-strategy.sh together with the dispatch profiles, second-mate pin, and fresh-start enablement it selects; LOCAL, gitignored, and not inherited; see docs/configuration.md "Token strategies"
 config/secondmate-harness  primary-local secondmate runtime pins; see docs/configuration.md "Choose the secondmate harness" for schema, precedence, and inheritance
 config/lane-capacity  optional lane cap and limits for this home, read by bin/fm-capacity.sh and the opt-in that makes its watcher publish state/lane-capacity.json; LOCAL, gitignored, not inherited by secondmate homes; see docs/configuration.md "Lane capacity"
 config/backlog-backend  backlog backend override; LOCAL, gitignored; absent or "tasks-axi" = the configured tasks-axi backend, "manual" = force routine backlog updates to hand-editing; inherited by secondmate homes (section 10)
@@ -96,6 +97,7 @@ data/                personal fleet records; LOCAL, gitignored as a whole
   secondmates.md      local and remote secondmate routing table; firstmate-private, maintained by the secondmate seed helpers (section 6)
   <id>/brief.md      per-task crewmate brief, or per-secondmate charter brief when kind=secondmate
   <id>/report.md     scout task deliverable, written by the crewmate; survives teardown
+  lifecycle/         append-only fm-lifecycle.v1 task lifecycle event feed that outlives teardown; written only by bin/fm-lifecycle-lib.sh; never edit (docs/configuration.md "Lifecycle event feed")
   <id>/status.log <id>/status.<N>.log <id>/children/<child>/...  optional teardown archives; see docs/architecture.md "Task status archives"
   pipeline-spend.jsonl  optional per-task no-mistakes pipeline spend, written only when config/pipeline-spend is present; bin/fm-pipeline-spend.sh owns the schema
   pr-follows.json    the captain's explicit PR follow requests and each one's last forge observation, kept across restarts and present only after a follow is added; bin/fm-pr-follow.sh owns the format
@@ -150,7 +152,7 @@ state/               runtime records and signals; gitignored
   pr-health.json     the health monitor's fm-pr-health.v1 record: per-PR fingerprints of the conditions already reported, the task branch-to-PR lookup cache, and the GitHub notifications cursor, replaced by rename under .pr-health.lock; bin/fm-pr-health.sh owns the format
   pr-follow.check.sh  generated explicit PR follow poll shim and its .check-trust binding; present only after bin/fm-pr-follow.sh arm, which config/pr-follow gates (docs/configuration.md "Explicit PR follows")
   .pr-follow-surface .pr-follows.lock  the active primary's readiness heartbeat for direct outcome lines, and the lock serializing data/pr-follows.json changes; bin/fm-pr-follow.sh owns both
-  (not in this home) a local secondmate's Treehouse pool root is ${TREEHOUSE_ROOT:-$HOME/.treehouse}/fm-secondmate/<home-id>, outside this home, so a slot's ancestors never include this home's CLAUDE.md or AGENTS.md; the root home uses Treehouse's default pool (bin/fm-wake-lib.sh's fm_treehouse_spawn_root)
+  (not in this home) a secondmate's Treehouse pool root is ${XDG_STATE_HOME:-$HOME/.local/state}/firstmate/treehouse-pools/<id>-<hash>, outside this home, so a slot's ancestors never include this home's CLAUDE.md or AGENTS.md; the root home uses Treehouse's default pool (bin/fm-wake-lib.sh's fm_treehouse_home_pool_root); a retired state/treehouse-pool/ is drained separately
   pending-replies/   parent-owned secondmate pending-reply records (correlation id, delivery vs reply, recovery, escalation); fm-pending-reply-lib.sh
   t3code-sends/      T3 send request-id retention and accepted delivery outcomes; docs/t3code-backend.md "Current lifecycle and safety" owns the window and files
   procevent/         registered process-to-event sources, one private record per canonical source id; written only by bin/fm-procevent.sh, and their presence alone keeps supervision required (`process-event-sources` skill)

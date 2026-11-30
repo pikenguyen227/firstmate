@@ -4223,6 +4223,15 @@ if [ -z "$FM_WATCH_DELIVERY_IDENTITY" ] \
   echo "watcher: FAILED - could not publish watcher identity in $WATCH_LOCK"
   exit 1
 fi
+case "${FM_WATCH_CLAUDE_OWNER_PID:-}" in
+  ''|*[!0-9]*) ;;
+  *)
+    if [ -n "${FM_WATCH_CLAUDE_OWNER_IDENTITY:-}" ]; then
+      printf '%s\n%s\n' "$FM_WATCH_CLAUDE_OWNER_PID" "$FM_WATCH_CLAUDE_OWNER_IDENTITY" \
+        > "$WATCH_LOCK/claude-owner" 2>/dev/null || true
+    fi
+    ;;
+esac
 
 # A bounded startup recovery-lock failure reports the typed line the arm relays; a
 # transient or dead holder keeps the legacy stderr diagnostic.

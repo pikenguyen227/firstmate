@@ -136,7 +136,7 @@ fm_is_ai_attribution_line() {
     ;;
   esac
   case "$name" in
-  cursor | 'cursor agent' | claude | 'claude code' | 'github copilot' | copilot | codex | chatgpt | gemini | 'google gemini'  | openai | commandcodebot | 'snowflake coco' | 'cortex code')
+  cursor | 'cursor agent' | claude | 'claude code' | 'github copilot' | copilot | codex | chatgpt | gemini | 'google gemini' | grok | openai | commandcodebot | 'snowflake coco' | 'cortex code')
     return 0
     ;;
   esac

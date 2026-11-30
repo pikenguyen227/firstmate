@@ -711,12 +711,11 @@ snapshot_task_generation_is_current() {  # <captured-meta> <id>
 prefetch_task_observations() {  # <meta> <id>
   local meta=$1 id=$2 remote_host current_file endpoint_file current_pid='' current_rc=0
   local captured_ident=''
-  local status_log status_capture report_path report_capture open_file
+  local status_log status_capture report_path report_capture stream_before stream_after ident_before ident_after
   local kind backend target endpoint_exists=null agent_alive=not_checked generation_current=1
   remote_host=$(meta_value "$meta" remote_host)
   current_file="$SNAPSHOT_TASK_DIR/$id.json"
   endpoint_file="$SNAPSHOT_TASK_DIR/$id.endpoint"
-  open_file="$SNAPSHOT_TASK_DIR/$id.open-decisions"
   status_log="$STATE/$id.status"
   status_capture="$SNAPSHOT_TASK_DIR/$id.status"
   report_path="$DATA/$id/report.md"
@@ -771,16 +770,12 @@ prefetch_task_observations() {  # <meta> <id>
     agent_alive=unknown
   fi
 
-  # The whole-stream open-decision fold costs time proportional to the task's
-  # status history, so it runs here while the bounded current-state read is
-  # still outstanding rather than after every read has finished.
-  status_open_decisions "$status_capture" "$kind" > "$open_file" || current_rc=1
   [ -z "$current_pid" ] || wait "$current_pid" || current_rc=1
   # All mutable observations must belong to the metadata generation captured in
   # the manifest. If teardown/relaunch raced any read, discard the whole sample.
   if ! snapshot_task_generation_is_current "$meta" "$id"; then
-    rm -f -- "$status_capture" "$report_capture"
-    : > "$open_file" || current_rc=1
+    rm -f -- "$status_capture" "$report_capture" "$SNAPSHOT_TASK_DIR/$id.status-stream" "$SNAPSHOT_TASK_DIR/$id.run"
+    : > "$SNAPSHOT_TASK_DIR/$id.open" || current_rc=1
     jq -n '{state:"unknown",source:"none",detail:"task generation changed during snapshot",raw:""}' \
       > "$current_file" || current_rc=1
     endpoint_exists=null
@@ -797,9 +792,8 @@ prefetch_task_observations() {  # <meta> <id>
 # run in batches of up to FM_SNAPSHOT_LOCAL_READ_CONCURRENCY tasks and each batch
 # waits for its slowest task, so a fleet pays its slowest task once per batch
 # rather than every task's no-mistakes response window and status history in
-# series, while every command bound remains owned by fm-timeout-lib.sh. The fold
-# still scans each task's whole history, so a batch's cost grows with its longest
-# accumulated history.
+# series, while every command bound remains owned by fm-timeout-lib.sh. The
+# read-only decision cursor reuses the previous fold when the stream is stable.
 prefetch_task_current_states() {
   local meta captured_meta id active=0 index=0 rc=0 slot pid finished
   local -a pids=()
@@ -910,8 +904,8 @@ task_json_row() {  # <captured-meta> <id>
     printf '%s' "$current_json" | jq -r '[.state // "", .source // ""] | @tsv'
   )
 
-  # Durable keyed open-decision set: the worker folded the WHOLE status stream
-  # (fm-classify-lib.sh's status_open_decisions) so a later unrelated event can
+  # Durable keyed open-decision set: reuse the prefetched read-only cursor fold
+  # so a later unrelated event can
   # never mask a still-open captain decision. The set is derived purely from the
   # keyed fold - never from report bodies or decision-like prose - and then
   # reconciled against the crew LIFECYCLE, which only clears a stale decision the
@@ -927,7 +921,7 @@ task_json_row() {  # <captured-meta> <id>
   # never clear another concern's keyed decision. A parked/blocked state, or a
   # non-authoritative status-log/none read on a still-live task, keeps the fold's
   # open decision surfacing.
-  open_decisions_tsv=$(<"$SNAPSHOT_TASK_DIR/$id.open-decisions") || return 1
+  open_decisions_tsv=$(<"$SNAPSHOT_TASK_DIR/$id.open") || return 1
   if [ "$kind" != secondmate ] && \
      { { { [ "$current_source" = run-step ] || [ "$current_source" = pane ]; } \
          && [ "$current_state" != parked ] && [ "$current_state" != blocked ]; } \
@@ -992,6 +986,7 @@ task_json_row() {  # <captured-meta> <id>
     --argjson worktree_path "$worktree_json" \
     --argjson home_path "$home_json" \
     --argjson endpoint_exists "$endpoint_exists" \
+    --argjson validation_run "$(validation_run_json "$SNAPSHOT_TASK_DIR/$id.run")" \
     --argjson open_decisions "$open_decisions_json" \
     --argjson pending_decision "$(bool_json "$pending_decision")" \
     --argjson blocked_event "$(bool_json "$blocked_event")" \
@@ -1016,6 +1011,7 @@ task_json_row() {  # <captured-meta> <id>
       },
       secondmate_projects:($projects | if . == "" then [] else split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(. != "")) end),
       current_state:($current_state + {observed_at:$observed_at,freshness:"fresh"}),
+      validation_run:$validation_run,
       endpoint:{target:($target | if . == "" then null else . end),exists:$endpoint_exists,agent_alive:$agent_alive,
         status:(if $endpoint_exists == false then "absent"
                 elif $agent_alive == "alive" or $agent_alive == "dead" then $agent_alive

@@ -993,7 +993,7 @@ fm_session_lock_needs_reanchor() {  # <state>
 # current line 1. A missing, symlinked, or unreadable lock is false.
 fm_session_lock_names_pid() {  # <state> <pid>
   local state=$1 expected=$2 current record from to
-  case "$expected" in ''|*[!0-9]*) return 1 ;; esac
+  fm_session_pid_valid "$expected" || return 1
   [ -f "$state/.lock" ] && [ ! -L "$state/.lock" ] || return 1
   current=$(cat "$state/.lock" 2>/dev/null) || return 1
   [ "$current" = "$expected" ] && return 0

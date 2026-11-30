@@ -365,9 +365,9 @@
 #   naming the last path seen and why it was rejected.
 #   The root home acquires every task slot (the pane's `treehouse get` and the
 #   Herdr and t3code durable leases alike) from Treehouse's default pool; a
-#   local secondmate home passes `--root` so its slot comes from a pool outside
+#   secondmate home passes `--root` so its slot comes from a pool outside
 #   the Firstmate home and is a worktree of that home's own clone, never
-#   another home's (bin/fm-wake-lib.sh's fm_treehouse_spawn_root owns the choice).
+#   another home's (bin/fm-wake-lib.sh's fm_treehouse_home_pool_root owns the choice).
 #   That placement is proven only at launch. Every ship or scout therefore
 #   receives `FM_TASK_ID=<task-id>` before launch, on the same backend-specific
 #   environment channel as GOTMPDIR, and bin/fm-test-run.sh refuses to execute the
@@ -1310,6 +1310,14 @@ if [ "$RELAUNCH" -eq 1 ]; then
     echo "error: --relaunch reuses the task's recorded ship branch; --branch-prefix cannot override it" >&2
     exit 1
   }
+  [ "$BRANCH_NAME_SET" -eq 0 ] || {
+    echo "error: --relaunch reuses the task's recorded ship branch; --branch-name cannot override it" >&2
+    exit 1
+  }
+  [ "$BRANCH_PATTERN_SET" -eq 0 ] || {
+    echo "error: --relaunch reuses the task's recorded ship branch; --branch-pattern cannot apply to it" >&2
+    exit 1
+  }
   [ "$BASE_BRANCH_SET" -eq 0 ] || {
     echo "error: --relaunch reuses the task's recorded base branch; --base-branch cannot override it" >&2
     exit 1
@@ -1372,6 +1380,14 @@ else
     }
     [ "$BRANCH_PREFIX_SET" -eq 0 ] || {
       echo "error: --branch-prefix applies only to ship spawns; a scout makes no branch and a secondmate records no ship branch" >&2
+      exit 1
+    }
+    [ "$BRANCH_NAME_SET" -eq 0 ] || {
+      echo "error: --branch-name applies only to ship spawns; a scout makes no branch and a secondmate records no ship branch" >&2
+      exit 1
+    }
+    [ "$BRANCH_PATTERN_SET" -eq 0 ] || {
+      echo "error: --branch-pattern applies only to ship spawns; a scout makes no branch and a secondmate records no ship branch" >&2
       exit 1
     }
     [ "$KIND" != secondmate ] || [ "$BASE_BRANCH_SET" -eq 0 ] || {
@@ -2232,6 +2248,7 @@ if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in *
   [ "$MODE_SET" -eq 0 ] || shared_args+=(--mode "$MODE")
   [ "$YOLO_SET" -eq 0 ] || shared_args+=(--yolo "$YOLO")
   [ "$BRANCH_PREFIX_SET" -eq 0 ] || shared_args+=(--branch-prefix "$BRANCH_PREFIX")
+  [ "$BRANCH_NAME_SET" -eq 0 ] || shared_args+=(--branch-name "$BRANCH_NAME")
   [ "$BASE_BRANCH_SET" -eq 0 ] || shared_args+=(--base-branch "$BASE_BRANCH")
   [ "$HERDR_RESUME_LOCK_WAIT" -eq 0 ] || shared_args+=(--herdr-resume-lock-wait)
   [ "$ACCOUNT_SET" -eq 0 ] || shared_args+=(--account "$ACCOUNT_ARG")
@@ -4346,10 +4363,11 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] &&
   SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=1
 fi
 if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
-  SPAWN_TREEHOUSE_ROOT=$(fm_treehouse_spawn_root "$FM_HOME") || {
-    echo "error: could not resolve which Treehouse pool this home's clone of $PROJ_ABS uses" >&2
+  if ! fm_treehouse_home_pool_root "$FM_HOME"; then
+    echo "error: could not resolve this home's own Treehouse pool root: ${FM_TREEHOUSE_POOL_ROOT_ERROR:-unknown reason}; refusing to allocate a worktree from another home's pool" >&2
     exit 1
-  }
+  fi
+  SPAWN_TREEHOUSE_ROOT=$FM_TREEHOUSE_POOL_ROOT
 fi
 if [ -n "$SPAWN_PROJECT_CAPACITY" ]; then
   if ! fm_project_capacity_occupants "$SPAWN_TREEHOUSE_PROJECT_LOCK" "$PROJ_ABS" "$STATE" "$ID"; then
@@ -4770,6 +4788,31 @@ spawn_endpoint_hint() {
   else
     printf 'inspect window %s' "$T"
   fi
+}
+
+# A freshly acquired worktree must also belong to the spawning clone itself:
+# sharing its Git common directory is what makes it this home's copy. Treehouse
+# pools by repository, so a slot created by another home's clone of the same
+# repository is isolated yet not this home's, and bin/fm-claude-trust.sh rightly
+# refuses it later; naming the owning clone here is the concrete reason.
+spawn_worktree_of_project() { # <path>
+  local path=$1 wt_common proj_common
+  SPAWN_WT_REASON=
+  SPAWN_WT_FOREIGN_COMMON=
+  wt_common=$(git -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+    wt_common=$(cd "$wt_common" 2>/dev/null && pwd -P) || wt_common=
+  proj_common=$(git -C "$PROJ_ABS" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+    proj_common=$(cd "$proj_common" 2>/dev/null && pwd -P) || proj_common=
+  if [ -z "$wt_common" ] || [ -z "$proj_common" ]; then
+    SPAWN_WT_REASON="its git common directory could not be resolved"
+    return 1
+  fi
+  if [ "$wt_common" != "$proj_common" ]; then
+    SPAWN_WT_REASON="it is a worktree of another clone (git common dir '$wt_common'), not of this home's project (git common dir '$proj_common')"
+    SPAWN_WT_FOREIGN_COMMON=$wt_common
+    return 1
+  fi
+  return 0
 }
 
 validate_spawn_worktree() { # <source> <inspect-target>
@@ -6373,11 +6416,28 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   elif [ "$BACKEND" = herdr ]; then
     spawn_lease_herdr_slot
   else
-    if [ -n "$SPAWN_TREEHOUSE_ROOT" ]; then
-      spawn_send_text_line "$WT_TARGET" "treehouse --root $(shell_quote "$SPAWN_TREEHOUSE_ROOT") get"
-    else
-      spawn_send_text_line "$WT_TARGET" 'treehouse get'
+    # Allocate from this home's own pool (fm_treehouse_home_pool_root owns why),
+    # never from another home's clone of the same repository.
+    # Drain the pool this home used before pools moved outside every home: its
+    # disposable slots go, and a slot still claimed by a recorded task, leased,
+    # in use, or holding unlanded work is left exactly where it is and named here,
+    # with why, on every spawn until the operator resolves it.
+    spawn_legacy_pool=$(fm_treehouse_home_legacy_pool_root "$STATE")
+    if [ -n "$SPAWN_TREEHOUSE_ROOT" ] && [ -d "$spawn_legacy_pool" ]; then
+      spawn_legacy_rc=0
+      spawn_legacy_kept=$(fm_treehouse_pool_root_drain "$spawn_legacy_pool" "$STATE" 2>/dev/null) || spawn_legacy_rc=$?
+      case $spawn_legacy_rc in
+        0) echo "note: removed this home's retired in-home Treehouse pool $spawn_legacy_pool; new worktrees come from $SPAWN_TREEHOUSE_ROOT" >&2 ;;
+        1) echo "warning: this home's retired in-home Treehouse pool $spawn_legacy_pool still holds slots it could not drain; they were left untouched and are no longer handed out:
+  $spawn_legacy_kept" >&2 ;;
+        *) echo "warning: could not drain this home's retired in-home Treehouse pool $spawn_legacy_pool; it was left untouched" >&2 ;;
+      esac
     fi
+    SPAWN_TREEHOUSE_GET='treehouse get'
+    SPAWN_FOREIGN_SLOT_RETRIES=3
+    [ -z "$SPAWN_TREEHOUSE_ROOT" ] ||
+      SPAWN_TREEHOUSE_GET="treehouse --root $(shell_quote "$SPAWN_TREEHOUSE_ROOT") get"
+    spawn_send_text_line "$WT_TARGET" "$SPAWN_TREEHOUSE_GET"
 
     # Wait for the treehouse subshell: the pane's cwd moves from the project to the worktree.
     # Target the stable window id, not the name: if the name is ever lost (e.g. an
@@ -6404,20 +6464,34 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
     # Every candidate is screened with the isolation guard's own predicate, so a
     # read of the project itself or of the repository primary checkout is treated
     # as the transient it is and the wait continues, instead of being adopted and
-    # then refused by the guard.
-    # A candidate the screen rejects is never adopted, so a host where the pane
+    # then refused by the guard. A worktree of another clone of the repository is
+    # screened too (spawn_worktree_of_project) and never adopted, but that is a
+    # verdict on the slot, not a transient: slots created by another clone before
+    # each secondmate home had its own pool can still sit in the shared default
+    # pool. Once two reads agree on such a slot it is recorded and the same get is
+    # typed again from this project, while the pane's subshell keeps holding the
+    # rejected slot, so Treehouse hands out a different one or creates one from
+    # this clone. A foreign slot is never returned, moved or deleted here; past
+    # SPAWN_FOREIGN_SLOT_RETRIES the spawn fails naming every rejected slot and its
+    # owning clone for the operator to clean deliberately.
+    # Any other candidate the screen rejects is never adopted, so a host where the pane
     # never reaches an isolated worktree spends the whole window before refusing.
     # That wait is deliberate - telling a transient apart from a terminal
     # misconfiguration would need machinery this path does not want - so the
     # refusal has to be self-explaining instead: carry the last path seen and the
     # reason it was rejected, and report both at the deadline.
     candidate=""
+    foreign_candidate=""
+    foreign_rejected=""
+    foreign_report=""
+    foreign_count=0
     last_seen=""
     last_reason="the pane reported no path"
     for _ in $(seq 1 60); do
       p=$(spawn_current_path "$WT_TARGET" || true)
       [ -z "$p" ] || last_seen="$p"
-      if [ -n "$p" ] && spawn_worktree_isolated "$p"; then
+      SPAWN_WT_FOREIGN_COMMON=
+      if [ -n "$p" ] && spawn_worktree_isolated "$p" && spawn_worktree_of_project "$p"; then
         p_real=$(real_path_or_raw "$p")
         last_reason="it is an isolated worktree, but no second read agreed with it"
         if [ -n "$candidate" ] && [ "$p_real" = "$candidate" ]; then
@@ -6428,11 +6502,36 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
       else
         candidate=""
         [ -z "$p" ] || last_reason=$SPAWN_WT_REASON
+        if [ -n "$SPAWN_WT_FOREIGN_COMMON" ]; then
+          p_real=$(real_path_or_raw "$p")
+          case "$foreign_rejected" in
+            *"|$p_real|"*) ;;
+            *)
+              if [ "$foreign_candidate" = "$p_real" ]; then
+                foreign_rejected="$foreign_rejected|$p_real|"
+                foreign_report="$foreign_report
+    $p_real (worktree of git common dir '$SPAWN_WT_FOREIGN_COMMON')"
+                foreign_count=$((foreign_count + 1))
+                foreign_candidate=""
+                if [ "$foreign_count" -gt "$SPAWN_FOREIGN_SLOT_RETRIES" ]; then
+                  echo "error: treehouse get kept handing out worktrees of another clone instead of this home's project '$PROJ_ABS' (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); rejected slots:$foreign_report
+  these slots were left untouched; clean them deliberately (for example with treehouse destroy) once they hold no live work; inspect window $T" >&2
+                  exit 1
+                fi
+                spawn_send_text_line "$WT_TARGET" "cd -- $(shell_quote "$PROJ_ABS") && $SPAWN_TREEHOUSE_GET"
+              else
+                foreign_candidate="$p_real"
+              fi
+              ;;
+          esac
+        else
+          foreign_candidate=""
+        fi
       fi
       sleep 1
     done
     if [ -z "$WT" ]; then
-      echo "error: treehouse get did not enter an isolated worktree within 60s (last seen '${last_seen:-none}': $last_reason; spawning project '$PROJ_ABS'); $(spawn_endpoint_hint)" >&2
+      echo "error: treehouse get did not enter an isolated worktree of this home's project within 60s (last seen '${last_seen:-none}': $last_reason; spawning project '$PROJ_ABS'; treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}')${foreign_report:+; rejected slots of another clone, left untouched for the operator to clean deliberately:$foreign_report}; inspect window $T" >&2
       exit 1
     fi
 
@@ -6441,6 +6540,15 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
     else
       validate_spawn_worktree "treehouse get" "$T"
     fi
+
+    # A worker must never sit where its directory ancestry reaches a firstmate
+    # supervisor contract (fm_treehouse_home_pool_root owns why); the root choice
+    # is meant to guarantee that, and this proves it for the slot actually entered.
+    if spawn_contract=$(fm_supervisor_contract_ancestor "$(dirname "$(real_path_or_raw "$WT")")"); then
+      echo "error: worktree '$WT' sits under firstmate home '$spawn_contract', whose supervisor instructions a worker there would load; refusing to launch (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); inspect window $T" >&2
+      exit 1
+    fi
+
   fi
 
   # Claim the pool slot for this task. Except on Herdr, whose slot

@@ -249,10 +249,7 @@ network_phase() { [ "$FM_BOOTSTRAP_NETWORK_PHASE" != skip ]; }
 network_mutation_authorized() {
   local expected=${FM_BOOTSTRAP_NETWORK_LOCK_PID:-}
   [ -n "$expected" ] || return 0
-  fm_session_pid_valid "$expected" || return 1
-  [ -f "$STATE/.lock" ] && [ ! -L "$STATE/.lock" ] || return 1
-  current=$(cat "$STATE/.lock" 2>/dev/null) || return 1
-  [ "$current" = "$expected" ]
+  fm_session_lock_names_pid "$STATE" "$expected"
 }
 
 network_sweep_authorized() {
@@ -698,7 +695,7 @@ secondmate_sync() {
       inherit_rc=124
     elif inherit_out=$(FM_CONFIG_INHERIT_LIVE=1 \
       fm_run_timed "$left" "$SCRIPT_DIR/fm-remote-inherit-push.sh" "$id" "$remote_generation" 2>&1); then
-      :
+      printf '%s\n' "$inherit_out" | grep '^SECONDMATE_SYNC: .*TYPESAFE_API_KEY not delivered:' || true
     else
       inherit_rc=$?
     fi
@@ -944,8 +941,8 @@ LAVISH_AXI_MIN=0.1.80
 LAVISH_AXI_BOARD_MIN=0.1.77
 
 # --lease durably leases secondmate homes and Herdr and t3code task slots;
-# --root gives a local secondmate home's task spawns a pool of its own clone
-# (fm_treehouse_spawn_root).
+# --root gives a secondmate home's task spawns a pool of its own clone
+# (fm_treehouse_home_pool_root).
 treehouse_supports_required_flags() {
   local help
   help=$(treehouse get --help 2>&1)
@@ -1264,8 +1261,8 @@ crew_dispatch_validate() {
     elif $typed and ([(.rules // [])[]? | select(has("floor") and floor_bad(.floor; true))] | length > 0) then "rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\\z"
     elif $typed and ([(.rules // [])[]? | select(has("min_confidence") and ((.min_confidence | type) != "number" or .min_confidence < 0 or .min_confidence > 1))] | length > 0) then "min_confidence must be a number from 0 through 1 when present"
     elif [(.rules // [])[]? | select(has("select") and ((.select? | type) != "string" or (.select | length) == 0))] | length > 0 then "select must be a non-empty string"
-    elif [(.rules // [])[]? | .select? // empty | select(. != "quota-balanced")] | length > 0 then
-      "unknown select: " + ([ (.rules // [])[]? | .select? // empty | select(. != "quota-balanced") ] | unique | join(", "))
+    elif [(.rules // [])[]? | .select? // empty | select(. != "quota-balanced" and . != "ladder")] | length > 0 then
+      "unknown select: " + ([ (.rules // [])[]? | .select? // empty | select(. != "quota-balanced" and . != "ladder") ] | unique | join(", "))
     elif has("shared_quota") and (.shared_quota | type) != "boolean" then "shared_quota must be true or false when present"
     elif has("default") and ((.default | type) != "object" and (.default | type) != "array") then "default must be a profile object or non-empty profile array"
     elif has("default") and ((.default | type) == "array" and (.default | length) == 0) then "default needs at least one profile"
@@ -1843,6 +1840,12 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
     && [ -d "$DATA" ] && [ -x "$SCRIPT_DIR/fm-contributions.sh" ]; then
     "$SCRIPT_DIR/fm-contributions.sh" arm --if-owned >/dev/null \
       || echo "MISSING: contribution observation could not be armed; coverage is unconfirmed"
+  fi
+  # Automatic fresh starts follow config/fresh-start.json: armed when the file
+  # exists, disarmed when it does not, so an absent file leaves the home as it was.
+  if local_phase && command -v jq >/dev/null 2>&1 && [ -x "$SCRIPT_DIR/fm-fresh-start.sh" ]; then
+    FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-fresh-start.sh" arm --if-configured >/dev/null \
+      || echo "MISSING: automatic fresh starts could not be armed; config/fresh-start.json is present but its check is not running"
   fi
   if local_phase && [ -e "$CONFIG/pr-health-monitor" ] && command -v jq >/dev/null 2>&1 \
     && [ -d "$DATA" ] && [ -x "$SCRIPT_DIR/fm-pr-health.sh" ]; then

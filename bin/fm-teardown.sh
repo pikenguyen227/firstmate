@@ -1239,6 +1239,7 @@ remote_secondmate_teardown() {
   grep -vE "^- $ID( |$)" "$SECONDMATE_REG" > "$tmp" || true
   mv -f -- "$tmp" "$SECONDMATE_REG"
   [ ! -e "$CONFIG/fleet-ledger" ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" cleaned_up "$ID" || true
+  fm_lifecycle_task_torn_down "$STATE" "$ID" 0 remove "" "$FORCE"
   teardown_retire_status "$STATE" "$ID" || return 1
   fm_backlog_atomic_transition remove "$STATE/$ID.meta" "task record" "$STATE" || return 1
   rm -f -- "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
@@ -2934,24 +2935,6 @@ safe_rm_rf() {
   rm -rf -- "$target"
 }
 
-# Drop the per-home Treehouse pool root for a secondmate whose home is already
-# gone. The path must be the one fm_treehouse_spawn_root printed: an absolute
-# directory sitting directly under an fm-secondmate/ parent. Child task slots
-# are returned before this runs; this only removes that leftover root.
-remove_secondmate_treehouse_pool() {  # <pool-root>
-  local pool=$1 parent
-  [ -n "$pool" ] || return 0
-  case "$pool" in
-    /*) ;;
-    *) return 0 ;;
-  esac
-  [ -d "$pool" ] && [ ! -L "$pool" ] || return 0
-  parent=$(dirname "$pool")
-  [ "$(basename "$parent")" = fm-secondmate ] || return 0
-  [ -d "$parent" ] && [ ! -L "$parent" ] || return 0
-  rm -rf -- "$pool"
-}
-
 safe_rm_rf_child_worktree() {
   local target=$1 project=$2
   validate_child_worktree_for_removal "$target" "$project" >/dev/null || return 1
@@ -3023,6 +3006,122 @@ t3code_secondmate_home_shutdown_barrier() {  # <home> <task-id>
   reap_task_worktree_processes "secondmate home" "$1"
 }
 
+# Clean the Treehouse pools a retiring secondmate home's workers drew from: its
+# own root outside every home and the pre-move root inside it
+# (fm_treehouse_home_pool_root and fm_treehouse_home_legacy_pool_root own
+# where they live). Only disposable slots are removed; a slot claimed by a recorded
+# task, leased, in use, or holding unlanded work refuses the retirement, naming
+# each one and why, and everything else stays intact.
+retire_firstmate_home_pools() {
+  local home=$1 label=$2 root kept all_kept='' rc
+  if ! fm_treehouse_home_pool_path "$home"; then
+    echo "REFUSED: cannot resolve the Treehouse pool root of $label $home: $FM_TREEHOUSE_POOL_ROOT_ERROR" >&2
+    return 1
+  fi
+  for root in "$FM_TREEHOUSE_POOL_ROOT" "$(fm_treehouse_home_legacy_pool_root "$home/state")"; do
+    [ -n "$root" ] && [ -d "$root" ] || continue
+    command -v treehouse >/dev/null 2>&1 || {
+      echo "error: treehouse command not found; cannot clean $label pool $root" >&2
+      return 1
+    }
+    rc=0
+    kept=$(fm_treehouse_pool_root_drain "$root" "$home/state") || rc=$?
+    case $rc in
+      0) ;;
+      1) all_kept="$all_kept
+$kept" ;;
+      *)
+        echo "error: treehouse could not clean $label pool $root; left intact" >&2
+        return 1
+        ;;
+    esac
+  done
+  [ -z "$all_kept" ] || {
+    echo "REFUSED: $label $home still owns Treehouse pool slots it could not clean; left intact:$all_kept" >&2
+    return 1
+  }
+}
+
+# Prints one reason per unlanded-work finding in one git clone and returns 1
+# when there is any, or when the clone cannot be inspected at all.
+# Unlanded means an uncommitted change or stash in the clone or any of its
+# linked worktrees, or a local branch or checked-out commit that no
+# remote-tracking ref contains.
+home_project_clone_unlanded_reasons() {  # <clone>
+  local clone=$1 top porcelain wt dirty heads found=0
+  local -a tips=()
+  top=$(git -C "$clone" rev-parse --show-toplevel 2>/dev/null) || {
+    echo "is not an inspectable git clone"
+    return 1
+  }
+  if [ "$(cd "$top" && pwd -P)" != "$(cd "$clone" && pwd -P)" ]; then
+    echo "is not the top of its own git clone"
+    return 1
+  fi
+  porcelain=$(git -C "$clone" worktree list --porcelain 2>/dev/null) || {
+    echo "cannot list its worktrees"
+    return 1
+  }
+  while IFS= read -r wt; do
+    case "$wt" in worktree\ *) wt=${wt#worktree } ;; *) continue ;; esac
+    [ -d "$wt" ] || continue
+    if ! dirty=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null); then
+      echo "cannot inspect worktree $wt for uncommitted changes"
+      found=1
+      continue
+    fi
+    if [ -n "$dirty" ]; then
+      echo "has uncommitted changes in $wt"
+      found=1
+    fi
+    if heads=$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null); then
+      tips+=("$heads")
+    fi
+  done <<EOF
+$porcelain
+EOF
+  if [ -n "$(git -C "$clone" stash list 2>/dev/null)" ]; then
+    echo "has stashed changes"
+    found=1
+  fi
+  if ! heads=$(git -C "$clone" rev-list --max-count=1 --branches ${tips[@]+"${tips[@]}"} --not --remotes 2>/dev/null); then
+    echo "cannot compare its local commits with its remotes"
+    return 1
+  fi
+  if [ -n "$heads" ]; then
+    echo "has local commit $heads that no remote contains"
+    found=1
+  fi
+  [ "$found" = 0 ]
+}
+
+# A leased home's clones are deleted with it, so a non-forced retirement
+# refuses while any clone holds unlanded work, naming each clone. --force is
+# the captain's explicit discard authority and skips this check, as it does for
+# every other secondmate child.
+refuse_home_project_clones_unlanded() {  # <home> <label>
+  local home=$1 label=$2 clone reasons line refused=0
+  [ "$FORCE" != "--force" ] || return 0
+  [ -d "$home/projects" ] && [ ! -L "$home/projects" ] || return 0
+  for clone in "$home/projects"/* "$home/projects"/.[!.]* "$home/projects"/..?*; do
+    [ -d "$clone" ] && [ ! -L "$clone" ] || continue
+    if reasons=$(home_project_clone_unlanded_reasons "$clone"); then
+      continue
+    fi
+    refused=1
+    while IFS= read -r line; do
+      [ -n "$line" ] && echo "REFUSED: $label project clone $clone $line" >&2
+    done <<EOF
+$reasons
+EOF
+  done
+  if [ "$refused" = 1 ]; then
+    echo "Retiring $label $home would delete that unlanded work, so the home is left intact." >&2
+    echo "Land or push the work in each named clone and re-run, or get the captain's explicit OK to discard it, then --force." >&2
+    return 1
+  fi
+}
+
 HOME_OWNED_ENTRIES=("$SUB_HOME_MARKER" "$SUB_HOME_PARENT_MARKER" data state config projects)
 
 stage_leased_home_owned_entries() {  # <home> <label>
@@ -3067,12 +3166,15 @@ reap_firstmate_home_processes() {  # <home> <label> <expected-id>
 }
 
 remove_firstmate_home() {  # <home> <label> <task-id> <backend>
-  local home=$1 label=$2 expected_id=${3:-} backend=${4:-} abs_home_path process_event_backup pool_root owned_stage
+  local home=$1 label=$2 expected_id=${3:-} backend=${4:-} abs_home_path process_event_backup owned_stage
   [ -n "$home" ] || return 0
   [ -e "$home" ] || return 0
   abs_home_path=$(validate_firstmate_home_for_removal "$home" "$label" "$expected_id") || return 1
   [ -n "$abs_home_path" ] || return 0
-  pool_root=$(fm_treehouse_spawn_root "$abs_home_path") || pool_root=
+  if firstmate_home_has_treehouse_slot "$abs_home_path"; then
+    refuse_home_project_clones_unlanded "$abs_home_path" "$label" || return 1
+  fi
+  retire_firstmate_home_pools "$abs_home_path" "$label" || return 1
   # A T3 secondmate's home carries the environment its spawn wrote there.
   # Remove it after home validation and before returning its pooled Git index.
   if [ "$backend" = t3code ]; then
@@ -3115,12 +3217,10 @@ remove_firstmate_home() {  # <home> <label> <task-id> <backend>
       echo "warning: $label $abs_home_path was returned, but its retired files could not all be deleted from $owned_stage" >&2
     fi
     [ -z "$process_event_backup" ] || rm -rf -- "$process_event_backup"
-    remove_secondmate_treehouse_pool "$pool_root"
     return 0
   fi
   if safe_rm_rf "$abs_home_path" "$label"; then
     [ -z "$process_event_backup" ] || rm -rf -- "$process_event_backup"
-    remove_secondmate_treehouse_pool "$pool_root"
     return 0
   fi
   restore_firstmate_home_process_events "$abs_home_path" "$label" "$process_event_backup" || return $?

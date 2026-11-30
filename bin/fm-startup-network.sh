@@ -338,11 +338,7 @@ EOF
 # strictly better than abandoning it. A missing, unreadable, or replaced lock all
 # fail closed to the read-only probe.
 lock_unchanged() {  # <expected-pid>
-  local expected=$1 current
-  fm_session_pid_valid "$expected" || return 1
-  [ -f "$STATE/.lock" ] && [ ! -L "$STATE/.lock" ] || return 1
-  current=$(cat "$STATE/.lock" 2>/dev/null) || return 1
-  [ "$current" = "$expected" ]
+  fm_session_lock_names_pid "$STATE" "$1"
 }
 
 # Bootstrap owns the meaning of its output protocol: silence is success,

@@ -6,6 +6,10 @@ This record contains reusable version-scoped evidence for active runtime guarant
 The backend guides own current setup, safety boundaries, and limitations.
 Exact task chronology, branch names, temporary homes, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
 
+On 2026-11-23, pinned OpenCode 2.3.2 emitted the worker `session.execution.started` and terminal events in a real TUI, and the generated plugin recorded busy, idle, and `.turn-ended` in a disposable home.
+On 2026-11-24 the guard ran fm-spawn's staged worker launch unchanged; 2.3.2 needs `--standalone` and carries the model in `OPENCODE_CONFIG_CONTENT` because its TUI rejects `--model`.
+The opt-in `FM_OPENCODE_WORKER_LIVE_E2E=1 tests/fm-opencode-worker-live-e2e.test.sh` guard refreshes that version-scoped result; [`supervision.md`](supervision.md#opencode-2-worker-busy-state) holds the detailed state sequence.
+
 ## Polytoken worker lifecycle
 
 Verified on 2026-10-14 with Polytoken 0.9.0 on macOS arm64 using the tmux worker path.
@@ -198,7 +202,6 @@ The crewmate/scout-only Command Code 1.74.1 adapter was verified on 2026-10-05 a
 Its node process sets its title to `command-code`, the anchored foreground identity that classified `alive` on both backends, while `command-code-helper` remained ambiguous in the portable regression.
 [`commandcode.md`](commandcode.md) owns that evidence, and `FM_COMMANDCODE_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-commandcode-signals-live-e2e.test.sh` refreshes it.
 
-The crewmate/scout-only Rovo CLI 202609.1.2 adapter added `*rovo*` to the same glob family as `*grok*`/`*kimi*` in the shared process-name classifier (now `fm_agent_process_classify_name` in `bin/fm-agent-process-lib.sh`), and was relaunched live under tmux 3.6a in an isolated private socket.
 `#{pane_current_command}` reported the truncated on-disk binary name `atlassian_cli_r` - macOS's 15-char `comm` truncation cuts `atlassian_cli_rovodev` off just before the `rovo` substring begins, the same truncation-volatility class codex/kimi's own patch-release name drift shows above - while the foreground ps-based `comm` correctly reported `rovo`, so `fm_backend_tmux_agent_state` returned `alive` through that primary source; the two-independent-name-sources design is exactly why the truncated title does not break the verdict.
 [`rovo.md`](rovo.md#backend-liveness-tmux-verified-live-herdr-placement-verified-live-with-a-herdr-side-agent-detection-gap) owns the fuller record, including the busy/interrupt/exit facts captured in that same live tmux session and the herdr agent-detection gap found when herdr placement was verified live in an isolated lab session.
 
@@ -364,7 +367,6 @@ The dedicated tmux cell removed ambient tmux variables, required a socket-bound 
 Valid cleanup removed only the exact task-bound target and left the control window live.
 The metadata-only validation covers tmux, Herdr, Zellij, Orca, cmux, Paseo, and Rex before backend dispatch, and now covers tern as well once the parent records a green portable run; do not treat the pre-tern transcript above as proof of the tern fixture.
 `tests/fm-backend-t3code.test.sh` covers T3 thread bindings.
-Claude, Codex, OpenCode, Pi, pi-signed, Grok, Kimi, Cursor, and Muse share that backend cleanup boundary; their harness-specific hook files, tokens, transcript bindings, and session-log sidecars are cleaned only after it, so no harness needs a separate endpoint parser.
 
 ### Endpoint close
 
@@ -756,7 +758,6 @@ bin/fm-test-run.sh tests/fm-claude-tool-exclude-live.test.sh
 
 ## Secondmate busy contract
 
-Verified 2026-09-22 on this host with Claude Code 2.1.278, OpenCode 1.18.31, Pi 0.86.1, and Grok 1.0.40.
 
 A tmux-backed secondmate's active-turn gate reads the parent home's semantic busy record.
 Launches of opencode, pi, pi-signed, and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
@@ -777,7 +778,6 @@ ups    1790092387.025050498        stop  1790092419.717886938
 stop   1790092388.953108486
 ```
 Codex stays unverified.
-Grok keeps its rendered-tail verdict and gets no parent turn-end hook.
 Cursor's transcript sidecar is written for a secondmate the same way it is for an ordinary worker, and this host has no Cursor agent binary, so that path was not started.
 Kimi stays unarmed, and a secondmate still gets no parent turn-end token.
 
@@ -803,7 +803,6 @@ ok - opencode 1.18.31: a tmux secondmate spawn arms a busy verdict the active-tu
 ok - pi 0.86.1: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
 # skip: pi-signed is not installed on this machine, so its secondmate busy contract is unverified here
 # skip: omp is not installed on this machine, so its secondmate busy contract is unverified here
-ok - grok grok 1.0.40 (eb1a2256660d) [stable]: secondmate spawn stays unarmed and does not emit a parent turn-end
 # skip: codex is not installed on this machine, so its secondmate busy contract is unverified here
 # checked 4 harness(es); absent: pi-signed omp codex
 ok - secondmate busy contract live guard checked every installed harness
@@ -953,12 +952,6 @@ All five installed harnesses' real idle composers reached a proven `empty` (Clau
 The strict blank-row posture held live (a blank shell row deferred injection), and a zellij pane changing for reasons unrelated to submission never confirmed a delivery, replacing the retired content-diff heuristic's false positive.
 Kimi was not installed on the verification machine; its bordered shape is pinned by the portable byte-capture regressions in `tests/fm-composer-lib.test.sh`, which also carry the other five adapters' capability profiles for every harness under both a UTF-8 locale and `LC_ALL=C`.
 This guard is the refresh command after an upgrade to any matrix-covered harness; rerun it and update the versions above rather than trusting this table across releases.
-The 2026-08-23 steering-inbox doorbell run observed grok 1.0.5's idle composer classifying `unknown` (and sometimes pending-family), never `empty`.
-Issue #3436's recorded idle capture reproduced the cause on 2026-09-14: Grok 1.0.5 renders the titled bottom border three columns wider than its aligned top and content rows, so the cursorless Herdr profile rejected the otherwise complete box as ambiguous.
-For that Grok 1.0.5 capture, the classifier accepts only the exact three-column overhang (`FM_COMPOSER_GROK_TITLE_OVERHANG` in `bin/fm-composer-lib.sh`) carrying a typed `Grok <model> (<effort>)` title; the portable regressions feed the real capture through both the shared Herdr capability profile and `fm_backend_herdr_composer_state`, and prove idle is `empty`, typed content is `pending`, and an unrecognized oversized title remains `unknown`.
-Grok was not installed on the verification machine for this 2026-09-14 change; the three-column width remains capture-only evidence, is not live-verified, and may need adjustment if Grok's title rendering changes or scales with title length.
-This closes only #3436's idle-composer-misclassification symptom (Grok/Herdr composer read `unknown` instead of `empty`, blocking away-mode injection). The issue's second symptom - a leftover watcher never yielding and never being taken over or refused at AFK start - is unrelated to composer classification and is tracked separately in #2270, where #3436's reproduction serves as corroborating evidence.
-Grok has since changed that title again, and the newer accepted shape - the same title at the ALIGNED width carrying an approval mode - is recorded in [Grok approval-titled bottom border](#grok-approval-titled-bottom-border) so the two widths are never conflated.
 Cursor is deliberately outside this cursor-anchored empty-composer matrix because its terminal cursor is parked outside the composer; tmux's Cursor-specific, process-identity-gated cursorless fallback is covered by the [Cursor Agent CLI](#cursor-agent-cli) section's separate live evidence and drift guard.
 
 `zellij action dump-screen --pane-id <id> --ansi` was verified at zellij 0.44.0 to preserve ANSI styling (real Claude Code rendered inside a zellij pane dumped `ESC[m` `❯` U+00A0 for its idle composer row), which is the capability the zellij composer classifier reads.
@@ -969,7 +962,6 @@ Verified on 2026-10-14 on macOS arm64 against an installed opencode 1.19.0 runni
 Every message the fleet tried to send and every worker restart or shutdown was refused, because the composer verdict authorizing typing was `pending` on a composer that was empty.
 
 Opencode's left-bar composer draws its mode/model/branch line INSIDE the box as its last row, and that row's identifying cells are DE-EMPHASISED: the mode word is `ESC[38;2;67;133;190m` (luminance 119.8) and the middle-dot separators are `ESC[38;2;111;110;105m` (luminance 109.7), both under `FM_COMPOSER_GHOST_LUMA_MAX`'s 128, while the model, effort, and branch cells beside them are bright.
-`fm_composer_strip_ghost` exists to answer "what did the human type?", so it deleted precisely the cells that identify the footer, and the row reached `_fm_composer_classify_leftbar` opening at the bright model cell (`Space Bunny max fm-composer-footer` on the pane above, `Grok 4.7 ... tt-record-refresh` on the pane the incident was recorded from) instead of at `Build`.
 `FM_COMPOSER_LEFTBAR_FOOTER_RE_DEFAULT`'s `^(Build|Plan)` anchor therefore could not match on ANY styled backend - tmux, Herdr, and Zellij all pass `styled=1`, which is every backend except cmux, orca, and Paseo - so the exemption was unreachable and a real idle composer read `pending`.
 `pending` is the one verdict that blocks a steer: `fm_task_inbox_ring` defers on it and `bin/fm-watch.sh`'s re-ring calls the same function, and `bin/fm-send.sh` and `bin/fm-control.sh` refuse it, so the measured cost was three manual interventions into worker panes in one day.
 The geometry was never at fault: the pane's floor row is still `╹` + `▀` and `_fm_composer_leftbar_floor_row` still recognizes it, and the run's LAST row was correctly the footer row.
@@ -990,50 +982,12 @@ after:  ok - opencode (1.19.0): real idle composer classifies empty
 ```
 
 The same two guard failures appear in BOTH runs and are the documented environmental ones, not this change's: `claude` 2.1.287 parks on its first-run theme picker, and `pi` 1.2.0 parks on an untrusted-folder dialog for this disposable worktree's parent path, which the guard's header states it correctly refuses to confirm.
-Codex, Grok, Kimi, Muse, and zellij were not installed, so they were reported absent rather than verified.
 The cursorless arm is the one that matters for the doorbell, because it is the arm that refuses the skipping verdict: on the recorded live pane it read `unknown`, which defers, and not `pending`. That verdict is not the footer exemption doing the work - a cursorless read selects the bottom-most shape on the screen instead of the cursor-anchored run, so whatever opencode draws below the composer's floor row decides it, and on this record's capture, which keeps only the composer, the same pane read cursorless reaches the same run and reads `empty`.
 
 The portable half lives in `test_matrix_opencode_leftbar_signals` in `tests/fm-composer-lib.test.sh`, carrying the live row's foreground truecolor triples byte for byte in both states: the idle pane reads `empty` on tmux, on Herdr, and on Zellij, while a bright `fix the doorbell skip` input row above the same footer reads `pending` on tmux and on Herdr; every one of those assertions is re-run under `LC_ALL=C`.
 The same bytes on a plain backend read `unknown` in both states, because opencode 1.19.0 also draws a de-emphasised `~/.treehouse/fm001-b8697d/1/fm001:fm/` row inside the box that survives an unstyled capture, so the strict posture keeps deferring rather than reading `empty` there.
 Overriding `FM_COMPOSER_LEFTBAR_FOOTER_RE` to a pattern that cannot match puts the false `pending` straight back on the captured idle pane, which pins the exemption as the load-bearing signal rather than an incidental pass.
 `fm_composer_extract_selected_content` applies the same rule to the same run, so the classified-empty pane hands back no composer text and the typed pane hands back only `fix the doorbell skip`; zellij's append proof (`fm_backend_zellij_composer_observed_append` in `bin/backends/zellij.sh`) requires the extracted text to equal the prior content plus the typed text, so a footer leaking into that read fails the send instead of confirming one.
-### Grok approval-titled bottom border
-
-Recorded 2026-10-01; the shape was first observed on Grok 1.0.44 on 2026-09-29, on an idle composer the classifier then read as `unknown`. The classifier update was exercised again on 2026-10-15 against Grok 1.0.62; see the live-validation evidence below.
-This is the second title shape the bordered family tolerates, and its geometry is the opposite of the Grok 1.0.5 case above: Grok 1.0.44 draws the title INSIDE the rounded bottom border at exactly the width of that box's own top border, and appends its approval mode after the model/effort title joined by a mid-dot - `╰── … ── Grok 4.7 (high) · always-approve ─╯`.
-That mid-dot is neither the family's rule glyph nor printable ASCII, so under the rule as it stood the title left geometry residue, the idle pane classified `unknown`, the injection guard deferred, and `bin/fm-control.sh`'s guarded exit and relaunch refused to type `/exit` on a composer holding nothing.
-The accepted delta is the suffix on the observed rounded family alone: `_fm_composer_titled_bottom_ok` requires exactly one trailing ` · always-approve` on a typed `Grok <model> (<effort>)` title, replaces that single mid-dot column with an ASCII `.` so nothing survives the residue test, and then accepts the rounded bottom border only at the aligned width.
-Everything around it stays `unknown` by construction - a second mid-dot, a mid-dot outside this shape, another approval mode, another brand, an unlisted effort, or this suffix at any other width including Grok 1.0.5's overhang - so a release that renames the approval mode or moves the title back to an overhang falls back to the fail-safe verdict instead of fabricating an injectable composer.
-Live validation ran 2026-10-01 on Grok 1.0.46 (2765805b9442) [stable], with follow-up validation on 2026-10-15 against Grok 1.0.62. The current-release run captured idle, draft, and cleared states at 120x40, plus idle panes at 80x30 and 220x50; the real tmux adapter, pending-input guard, and backend adapter reported empty/allow, pending/defer, then empty/allow, and styled Herdr and cursorless cmux/orca profiles agreed on those same captures. See run evidence for exact artifacts and commands; no prompt was submitted.
-The same run's `FM_COMPOSER_MATRIX_LIVE=1 tests/fm-composer-matrix-live-e2e.test.sh` proved the real idle grok 1.0.46 composer `empty` through tmux and checked that the cursorless re-read was not `pending`.
-The portable owner of the shape is `test_matrix_grok_144_approval_titled_bottom_border` in `tests/fm-composer-lib.test.sh`, which pins the `Grok 4.7 (high)` approval title's idle `empty` on tmux (with the cursor on either the content row or bottom border), herdr, and cmux/orca capability profiles, and typed `pending` on tmux and herdr only.
-It also pins idle `empty` for `Grok 4.6` at all four efforts (`low`, `medium`, `high`, `xhigh`) on tmux only, `unknown` for the tested malformed titles on tmux, rejection of light, heavy, double, and ASCII approval-title boxes on tmux, herdr, and cmux/orca profiles, and Grok 1.0.5's three-column overhang still proving `empty` for a title without the suffix on tmux.
-
-Grok 1.0.77 (50ca579fa996), verified 2026-11-12 on Rex at 80x24, keeps this aligned approval title for `grok-4.7`, `grok-4.6`, and `grok-4.5`, but titles `grok-4.7-build-fast` with a two-word model name: `╰── … ── Grok 4.7 Fast (medium) · always-approve ─╯`.
-The space in `4.7 Fast` failed the typed-title model check, so that idle composer read `unknown` and `exit` and `relaunch` refused it (#8388).
-The accepted delta is that one ` Fast` word after the model version, and only on the ` · always-approve` title; a second word, another word, and the `Fast` title at Grok 1.0.5's overhang stay `unknown`.
-The live check launched `grok --always-approve --model grok-4.7-build-fast --reasoning-effort medium` in a scratch Rex block and read it through `fm_backend_rex_composer_state` from `bin/backends/rex.sh`, with the cursor (row 19) and cursorless.
-Before the change, idle, after one turn, and after a Ctrl+C interrupt each read `unknown`, and a typed draft read `pending-unproven`.
-After the change the same states read:
-
-```text
-idle: cursor_y=19 state=empty cursorless=empty
-after Ctrl+C: cursor_y=19 state=empty cursorless=empty
-typed `draft text not sent`: cursor_y=19 state=pending cursorless=pending
-cleared with Ctrl+U: cursor_y=19 state=empty cursorless=empty
-```
-
-`test_matrix_grok_1077_fast_model_title` in `tests/fm-composer-lib.test.sh` feeds the real styled Rex captures in `tests/fixtures/rex-grok-1.0.77/` through the classifier and pins idle `empty`, typed `pending`, and the unobserved titles `unknown`.
-The live guard launches only the default model, so it does not exercise the `Fast` title; its 1.0.77 result is:
-
-```text
-$ FM_REX_COMPOSER_LIVE=1 bash tests/fm-backend-rex-composer-live-e2e.test.sh
-ok - grok (grok 1.0.77 (50ca579fa996)): real idle composer classifies empty on rex
-ok - grok (grok 1.0.77 (50ca579fa996)): the same idle screen read cursorless is not pending (verdict: empty)
-```
-
-After a Grok upgrade, rerun that live guard and refresh both this record and the 1.0.5 note above: each accepted width is pinned to an observed release, the 1.0.5 overhang has never been live-verified, and neither the approval wording nor either width carries a guarantee across a release.
-
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
 
 Verified on 2026-09-20 on macOS arm64 (Darwin 25.6.0) against Claude Code 2.1.236 running as Firstmate workers in Herdr 0.8.0 panes, read through Herdr's ANSI capture with its exact capability descriptor (`styled=1`, `cursor=0`, `identity=1`, `rows=20`).
@@ -1205,6 +1159,19 @@ not ok - mid-turn absolute cwd rail read 'pending', want empty
 
 The cursorless backends still defer: on a cursorless read (Herdr and Zellij) a full-pane capture of this version answers `unknown` because the status rail below the composer floor row is contiguous non-blank content the selector refuses to outrank, which is the strict posture and not this defect; and very narrow panes where the cwd rail starts in the left half of the row defer the same way.
 
+### 2026-11-29 codex-cli 0.172.0 glyph-less placeholder composer
+
+Verified on 2026-11-29 on macOS arm64 (Darwin 27.2.0) against codex-cli 0.172.0, launched idle in a 160x45 pseudo-terminal and rendered from its own output stream, after one completed turn.
+Codex draws its composer as background-filled rows (`48;2;45;45;45`) holding a bold `›` and the SGR-2 dim `Ask Codex to do anything` placeholder, keeps each submitted message in the transcript on a `›` row with bright text, and, after one Escape, replaces the footer's shortcut hint with `esc again to edit previous message`.
+The fleet reported the same composer drawn with no `›` on the placeholder row, while idle and empty; that glyph-less shape was not reproduced on this machine and is pinned from the reported description.
+Before the fix that row was no composer shape, so the cursorless bottom-most rule selected the transcript's `›` row and answered `pending`, which skipped every steering doorbell and refused every relaunch.
+Removing the `›` from the real 0.172.0 render reproduced that `pending`; after the fix the same screen, with or without the esc hint, reads `empty` under the Herdr and Zellij styled profiles and with a tmux cursor on the placeholder row, and `unknown` from a plain capture.
+The container proof for the glyph-less row is the composer's own block in the styled capture: background-filled input rows between two background-filled padding rows, directly above the footer run.
+A padding row is blank or holds only braille starfield cells, as the codex 0.154 capture above draws them.
+A dim transcript row reading exactly the placeholder carries no such block and is never the composer, and a draft typed into the glyph-less block reads `pending` and is what the composer-content read returns.
+`test_matrix_codex_glyphless_placeholder_composer` in `tests/fm-composer-lib.test.sh` carries those screens, the transcript fallback that produced the false `pending`, typed text with and without the glyph (`pending`, and extracted as the draft), the placeholder words typed at normal intensity (`pending`), a dim placeholder row outside the composer block (never `empty`), and the unchanged `›` composer.
+`test_ring_reads_codex_glyphless_composer` in `tests/fm-task-inbox.test.sh` pins the steering doorbell over that composer, whose content only the styled read can locate: an idle composer is rung, the ring's own stranded doorbell is submitted rather than retyped, and any other draft is left untouched.
+
 ## Steering-inbox doorbell
 
 The steering channel's one behavioral assumption - a real worker agent follows the constant self-describing doorbell line (list the inbox, read and act on its records in numeric order, then `mv` each into `handled/`) - was verified on 2026-08-23 against every installed verified harness, on tmux 3.6a, macOS arm64, on an isolated private socket, driving the REAL `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
@@ -1225,7 +1192,6 @@ ok - muse (Muse Code 0.2.1 (0.2.1-R1215.1)): the doorbell reached a real worker,
 ```
 
 All six installed harnesses honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
-Two findings from the run shaped the shipped behavior: an OpenCode vendor update modal swallowed the first doorbell and the single re-ring recovered it, which is exactly the watcher ladder's job; and grok 1.0.5's idle composer never classified `empty` in that run (the [Composer classification matrix](#composer-classification-matrix) owns the subsequent fix, its capture-only overhang evidence, and later live results), which motivated the ring's advisory pre-check not to skip on ambiguity - a doorbell into an ambiguous composer is a recoverable constant line, while skipping on ambiguity would starve steering for any harness the classifier cannot positively identify.
 The current pending-composer ring contract is owned by `bin/fm-task-inbox-lib.sh`.
 Kimi was not installed on the verification machine; its receive path is the same one-line-plus-shell contract, and the portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover every harness-independent half.
 This guard is the refresh command after any harness upgrade; it spends a small number of real tokens per installed harness, reports an absent harness explicitly, and refuses a run that verified nothing.
@@ -1240,7 +1206,6 @@ The run below, on 2026-09-30 on tmux 3.6, Linux (WSL2), with the same command, c
 ok - claude (2.1.285 (Claude Code)): the doorbell reached a real worker, which acted and acked with the mv
 ok - codex (codex-cli 0.157.0): the doorbell reached a real worker, which acted and acked with the mv
 ok - opencode (1.18.33): the doorbell reached a real worker, which acted and acked with the mv
-# harness absent, not verified here: grok
 # harness absent, not verified here: kimi
 # harness absent, not verified here: muse
 ```
@@ -2108,7 +2073,6 @@ Real captures verified these active distinctions:
 - Claude and Codex use bare `❯` and `›` agent composers.
 - Pi uses content between complete separator rows and requires exact native Pi identity.
 - Dim or faint suggestion text is ghost content, while normally styled text is pending input.
-- Grok dark truecolor placeholders are ghost content, while bright truecolor typed input remains pending.
 - On a kiro pane only, a near-achromatic truecolor run up to `FM_COMPOSER_GHOST_GRAY_LUMA_MAX` is ghost content, while a chromatic glyph at similar luminance stays real; every other harness keeps the shared ceiling, so Claude's grey slash-command input stays typed input.
 - On a kiro pane only, a 256-colour index is luminance-tested as ghost content inside the 232-255 greyscale ramp, whose RGB is fixed by definition; every other index, and every index on another harness, is not tested at all.
 - On a real Herdr 0.9.5 pane running kiro-cli 2.35.1, the idle composer reads `empty` when the caller names `kiro` and `pending` otherwise, so the harness must be named for every kiro composer read; [Kiro CLI adapter verification](kiro.md#2026-10-29-re-verification-on-kiro-cli-2351) owns the run.
@@ -2639,7 +2603,6 @@ ok - real rex: no state-changing call left the test sessions and every other ses
 Real harness edges on that build, each captured by `fm_backend_wait_transition rex` running across the harness's launch or turn:
 
 - Claude Code 2.1.308 asking an `AskUserQuestion` question reported `{"state":"blocked","kind":"question","app":"claude-code","msg":"answer: red or blue? (red · blue)","owner":{"pid":27995,"name":"2.1.308"}}`, and the wait returned the record `...|blocked|claude-code|question: answer: red or blue? (red · blue)` 106ms after Rex's `updated_at` for it.
-- Grok 1.0.67's workspace-trust dialog reported `blocked` with kind `permission`, and the wait returned `...|blocked|grok-build|permission: Trust this folder?`.
 - Codex 0.163.0's workspace-trust dialog reported no program status, so it reached no push edge.
 
 ### Attention marks
@@ -2665,14 +2628,12 @@ Every tool below printed `interrupt-delivered ... verified=agent-alive cancel=un
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.308 | `haiku` | `working`, `done`, `blocked` (`claude-code`) | `claude-hook` | `empty` idle and after each submit |
 | Codex 0.163.0 | `gpt-6-luna` | `working`, `idle` (`codex`) | `unknown codex-unverified`, the shared Codex contract | `empty` |
-| Grok 1.0.67 | default | `working`, `done`, `blocked` (`grok-build`) | `rex-native` while working, `grok-regex` after | `empty` |
 | OpenCode 1.19.3 | `openai/gpt-6-luna-fast` | none | `opencode-plugin` | `empty` with the cursor-anchored read |
 | Pi 0.87.0 and Pi signed 0.87.0 | `openai-codex/gpt-6-luna` | none | `pi-ext` | `empty` |
 | Muse Code 1.4.11 | default | `working`, `done` (`muse`) | `rex-native` while working, `muse-session-log` after | `empty` |
 | Devin 3000.11.1 | default | none | `devin-hook` | `empty` |
 
 OpenCode 1.19.3 draws a status line below its composer, so the cursorless bottom-most read reported `unknown` and exit, relaunch, and steers refused until the composer read anchored on Rex's cursor row.
-Codex and Grok each showed a workspace-trust dialog for the scratch repository, which the run answered as an operator before the steps above.
 The launches set `DISABLE_AUTOUPDATER=1`, `OPENCODE_DISABLE_AUTOUPDATE=1`, and `MUSE_NO_AUTO_UPDATE=1`, and every tool's version was unchanged afterwards.
 
 Untested on Rex:
@@ -2692,8 +2653,6 @@ ok - opencode (1.19.3): real idle composer classifies empty on rex
 ok - opencode (1.19.3): the same idle screen read cursorless is not pending (verdict: unknown)
 ok - pi (0.87.0): real idle composer classifies empty on rex
 ok - pi (0.87.0): the same idle screen read cursorless is not pending (verdict: empty)
-ok - grok (grok 1.0.67 (2fe064390d07) [stable]): real idle composer classifies empty on rex
-ok - grok (grok 1.0.67 (2fe064390d07) [stable]): the same idle screen read cursorless is not pending (verdict: empty)
 # harness absent, not verified here: kimi
 ok - muse (Muse Code 1.4.11 (1.4.11-R6667.1)): real idle composer classifies empty on rex
 ok - muse (Muse Code 1.4.11 (1.4.11-R6667.1)): the same idle screen read cursorless is not pending (verdict: unknown)
@@ -3879,8 +3838,6 @@ ok - hc liveness: codex codex-cli 0.155.1 classifies alive in hc 0.1.14
 ok - hc liveness: opencode 1.18.32 classifies alive in hc 0.1.14
 # pi 0.82.0: foreground={"argv":["/opt/homebrew/bin/pi-signed"],"cwd":".../wt","name":"pi-launcher","pid":85772}
 ok - hc liveness: pi 0.82.0 classifies alive in hc 0.1.14
-# grok grok 1.0.41 (4220f3b224a6) [stable]: foreground={"argv":["/Users/kunchen/.local/bin/grok"],"cwd":".../wt","name":"grok-1.0.41-macos-aarch64","pid":87715}
-ok - hc liveness: grok grok 1.0.41 (4220f3b224a6) [stable] classifies alive in hc 0.1.14
 # unverified on this machine (not installed): kimi
 ```
 
@@ -3925,3 +3882,61 @@ Real Herdr.app exercise on 2026-11-02: the official herdr-app 0.1.11 bundle (sha
 - A spawn with a real harness rather than the stand-in.
 - `send --wait`'s `started`/`working` proof against a real status-reporting harness; the lab run covered a non-reporting shell, whose verdict falls to the composer screen.
 - Native `status.state` reported by a real harness launched through `bin/fm-spawn.sh`.
+
+## Claude session record for automatic fresh starts
+
+`bin/fm-fresh-start.sh` reads three facts from Claude Code's own session record (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<cwd with every non-alphanumeric character replaced by ->/<session id>.jsonl`, located through the home's `state/.lock-session`): whether the main thread is between turns, the latest main-thread turn's input usage, and the model id that usage ran on.
+A main-thread turn ends with a `system` record whose `subtype` is `turn_duration` in interactive sessions, preceded by a `stop_hook_summary` record in both interactive and print mode, and no later `user` or `assistant` main-thread record; either marker alone carries the settled verdict, so the print-mode shape and the interactive shape both read correctly.
+Usage is `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` of the last main-thread `assistant` record, and `isSidechain: true` records are subagent turns that are ignored.
+
+Verified 2026-09-25 on Claude Code 2.1.282.
+Turn-end markers in a long-running interactive primary session and in a one-turn print-mode session:
+
+```sh
+jq -r 'select(.isSidechain!=true and .type=="system") | .subtype' <session>.jsonl | sort | uniq -c
+```
+
+```
+# interactive primary session, 79 turns
+  12 away_summary
+   1 local_command
+  79 stop_hook_summary
+  79 turn_duration
+# claude -p, one turn
+   1 stop_hook_summary
+```
+
+The same interactive session measured 334703 context tokens on `claude-opus-5-5`, above a 200K window, which is why the reader takes the window from its model table (1M for the current Opus, Sonnet, and Fable line; 200K for Haiku 4.5) or config `context_windows`, and reports an unknown model or a reading larger than its window as unmeasured instead of guessing.
+
+The live guard that refreshes this record runs one real print-mode turn and reads it back through the script:
+
+```sh
+FM_CLAUDE_LIVE_E2E=1 bash tests/fm-fresh-start-claude-live-e2e.test.sh
+```
+
+```
+ok - claude 2.1.282 (Claude Code): the session record reads settled with context 14%
+```
+
+`tests/fm-fresh-start.test.sh` pins the decision logic over records written in this shape, including a subagent turn that must not count and an open turn that must read as mid-turn.
+
+
+## Claude session registry
+
+`fm_session_lock_owner_reclaimable` in `bin/fm-session-lock-lib.sh` reads Claude Code's per-process session registry, `<CLAUDE_CONFIG_DIR or ~/.claude>/sessions/<pid>.json`, whose `pid` and `sessionId` fields name the conversation each live Claude process runs now.
+A background session's model loop has its own record (`"kind":"bg"`), and that record follows a `/clear` re-key: on 2026-10-09 the background model loop behind the stall in this home's history carried the post-clear id, not the id its session lock still recorded.
+The library treats the registry only as proof that a live front-end runs no conversation at all and that no live process runs the recorded conversation; an owner record naming any conversation, and every uncertainty, is no proof.
+
+Verified 2026-10-09 on Claude Code 2.1.295, from inside a live interactive session, by the token-free live guard that refreshes this record:
+
+```sh
+bash tests/fm-session-lock-claude-registry-live-e2e.test.sh
+```
+
+```
+ok - claude 2.1.295 (Claude Code): the session registry names this session's model loop and its current id
+ok - claude 2.1.295 (Claude Code): the reclaim verdict keeps live pid 11869, which runs a conversation, on the real registry
+```
+
+The guard skips outside a Claude session or without a second live Claude process, and fails when `FM_CLAUDE_REGISTRY_LIVE=1` forces it without one.
+`tests/fm-session-lock-ancestry.test.sh` pins the decision over registry records written in this shape, including the owner-still-recorded, owner-on-a-different-conversation, re-key-lag, other-live-holder, malformed-record, and missing-registry negatives.

@@ -837,7 +837,9 @@ If the top-level path is the primary checkout or not the worktree you were launc
 
 # Rules
 $RULE1
-2. Stay inside this worktree; modify nothing outside it except new raw notes under Project knowledge, plus the single \`/_vaults/*/raw/\` line the project-vault skill may have you append to the project's long-lived clone's repository-local exclude file.
+2. Keep project edits inside this worktree; keep proof and scratch output outside it, under \`$DATA/$ID/\` or a temporary directory.
+   Outside the worktree, write only that task material and the status and steering-inbox records authorized below, new raw notes under Project knowledge, plus the single \`/_vaults/*/raw/\` line the project-vault skill may have you append to the project's long-lived clone's repository-local exclude file, except for the task's empty-inventory attestation through \`fm-captain-hold.sh complete --none\`, exactly as specified under Definition of done.
+   Leave the worktree clean before reporting done.
 3. $FORGE_RULE_LINE
 4. Report status by appending one line:
    \`$STATUS_APPEND\`
