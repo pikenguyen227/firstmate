@@ -1,0 +1,34 @@
+docs/sessionstart-nudge.md
+  s_65157ac5c0030f::t_844abf87d793d8 319-321
+  s_65157ac5c0030f::t_ea25499cac7af2 323-324,330
+  s_65157ac5c0030f::t_0746654a8d40a4 329
+  s_65157ac5c0030f::t_aafbcdfdb95801 326
+CONTRIBUTING.md
+  s_7dc6eedb26e49c::t_524dbf8c3095a2 82
+docs/verification/supervision.md
+  s_65157ac5c0030f::t_0746654a8d40a4 26-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c45822b68203b27e03fb836508b0e79d7073e03",
+  "prompts": {},
+  "sessions": {
+    "s_65157ac5c0030f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23039-97f8-7843-9689-4bd3b0b2a99b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    },
+    "s_7dc6eedb26e49c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1a8af1e-d669-46d9-a006-1aa06614352a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
