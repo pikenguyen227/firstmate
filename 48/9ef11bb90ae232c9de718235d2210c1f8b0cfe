@@ -1,0 +1,34 @@
+bin/fm-supervision-instructions.sh
+  s_bf4932046c7187::t_b6fc595a47ad65 324
+.agents/skills/afk/SKILL.md
+  s_bf4932046c7187::t_aa18961d359bf9 86,114-115
+tests/fm-codex-stop-park.test.sh
+  s_bf4932046c7187::t_b6fc595a47ad65 12-14,55-60,101-102,586-609,622,662,710-711,721-748,750,755-760,762-764,766-801,803-805,822-824
+bin/fm-codex-stop-park.sh
+  s_bf4932046c7187::t_70cc2e5cbea824 38-41
+  s_bf4932046c7187::t_4b315c63d131c2 29-31,35-37,72-73,164-165,181-182,184-187,196-197,199,212,217-220,267-276,278,284,288,295,299,303
+docs/turnend-guard.md
+  s_bf4932046c7187::t_aa18961d359bf9 318
+bin/fm-escalation-outbox-lib.sh
+  s_bf4932046c7187::t_aa18961d359bf9 24-26
+docs/supervision-protocols/codex.md
+  s_bf4932046c7187::t_aa18961d359bf9 22-26
+bin/fm-afk-return.sh
+  s_bf4932046c7187::t_aa18961d359bf9 714,868,885
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "489ef11bb90ae232c9de718235d2210c1f8b0cfe",
+  "prompts": {},
+  "sessions": {
+    "s_bf4932046c7187": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17cae94e-f9f7-4d8d-ae13-5b3e14ee6906",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
