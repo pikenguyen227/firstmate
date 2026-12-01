@@ -1,0 +1,40 @@
+.agents/skills/harness-adapters/references/harness/codex.md
+  s_16d7a0addb7a37::t_d50281771ca84f 20
+bin/fm-escalation-outbox-lib.sh
+  s_16d7a0addb7a37::t_6a3ba4ecb417f8 22-24
+bin/fm-codex-stop-park.sh
+  s_16d7a0addb7a37::t_dc2c0f0d72d6bf 26-29,64-65,180-207,214,277,315,329,333,337-342
+bin/fm-supervision-instructions.sh
+  s_16d7a0addb7a37::t_6a3ba4ecb417f8 205,312,323-327
+docs/supervision-protocols/codex.md
+  s_16d7a0addb7a37::t_6a3ba4ecb417f8 21-22
+bin/fm-wake-lib.sh
+  s_16d7a0addb7a37::t_d50281771ca84f 148-151,181-182
+tests/fm-codex-stop-park.test.sh
+  s_16d7a0addb7a37::t_035944320277d8 92-95,658-687,722
+  s_16d7a0addb7a37::t_a5c4b5def82cc6 552-657,688-706,718-721
+docs/supervision-protocols/codex-checkpoint.md
+  s_16d7a0addb7a37::t_d50281771ca84f 24-25
+.agents/skills/afk/SKILL.md
+  s_16d7a0addb7a37::t_6a3ba4ecb417f8 86,114-115
+bin/fm-hermes-process-lib.sh
+  s_16d7a0addb7a37::t_d50281771ca84f 20
+tests/fm-hermes-harness.test.sh
+  s_16d7a0addb7a37::t_da5404f0e6a403 47-64,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b81883b53c713c2c6af33870be2ee3238c2ef6dd",
+  "prompts": {},
+  "sessions": {
+    "s_16d7a0addb7a37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3afd78dc-9347-454b-a20d-244c557535df",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
