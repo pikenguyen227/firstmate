@@ -9,6 +9,12 @@
 # same shell then starts the harness again, as an in-pane restart or resume
 # would; both must see the secondmate's home, never the parent's.
 #
+# Each case runs once with ambient inheritance and once with
+# config/launch-env-allowlist present, whose `env -i` wrapper clears what the
+# wrapped launch exports, so the pane shell must still receive the home itself.
+# The allowlist names the probe's log so the probe can still record under the
+# cleared environment.
+#
 # Launch paths covered here: the fresh `fm-spawn.sh --secondmate` spawn and the
 # crewmate a secondmate spawns from its own home. The relaunch paths carry the
 # same assertion in their own suites: fm-control.sh relaunch in
@@ -34,29 +40,35 @@ make_mate_home() {
   git -C "$sm" init -q -b main
 }
 
+# set_launch_env <config-dir> <absent|allowlist>
+set_launch_env() {
+  [ "$2" = absent ] || printf '%s\n' FM_TEST_PROBE_LOG > "$1/launch-env-allowlist"
+}
+
 test_fresh_secondmate_spawn_runs_in_its_own_home() {
-  local dir home sm fakebin out status
-  dir="$TMP_ROOT/fresh"
+  local setting=$1 dir home sm fakebin out status
+  dir="$TMP_ROOT/fresh-$setting"
   home="$dir/home"
   sm="$dir/mate-home"
   fm_test_spawn_home "$home" codex
+  set_launch_env "$home/config" "$setting"
   fakebin=$(fm_test_make_spawn_fakebin "$dir/fake")
   make_mate_home "$sm" mate-a1
   : > "$dir/launch.log"
   out=$(FM_FAKE_LAUNCH_LOG="$dir/launch.log" FM_FAKE_PANE_LOG="$dir/pane.log" \
     fm_test_run_spawn "$home" "$sm" "$fakebin" mate-a1 "$sm" --secondmate)
   status=$?
-  expect_code 0 "$status" "the secondmate spawn should succeed: $out"
+  expect_code 0 "$status" "the secondmate spawn should succeed ($setting): $out"
   assert_pane_launch_home "$(cat "$dir/launch.log")" "$home" codex "$dir/probe" "$sm" \
-    "fresh secondmate spawn"
-  pass "a fresh secondmate spawn runs its agent, and any in-pane restart, in the secondmate's own home"
+    "fresh secondmate spawn ($setting)"
+  pass "a fresh secondmate spawn runs its agent, and any in-pane restart, in the secondmate's own home ($setting)"
 }
 
 # A secondmate's own workers work for the secondmate's home, even in a pane
 # whose shell still names the main home.
 test_secondmate_crewmate_runs_in_the_secondmate_home() {
-  local dir parent sm proj wt fakebin out status
-  dir="$TMP_ROOT/crewmate"
+  local setting=$1 dir parent sm proj wt fakebin out status
+  dir="$TMP_ROOT/crewmate-$setting"
   parent="$dir/main-home"
   sm="$dir/mate-home"
   proj="$dir/project"
@@ -64,6 +76,7 @@ test_secondmate_crewmate_runs_in_the_secondmate_home() {
   mkdir -p "$parent"
   make_mate_home "$sm" mate-b1
   fm_test_spawn_home "$sm" codex
+  set_launch_env "$sm/config" "$setting"
   fakebin=$(fm_test_make_spawn_fakebin "$dir/fake")
   fm_git_worktree "$proj" "$wt" wt-crewmate
   fm_test_spawn_brief "$sm" mate-b1-ship
@@ -78,11 +91,13 @@ test_secondmate_crewmate_runs_in_the_secondmate_home() {
     FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$wt" TMUX="${TMUX:-fake,1,0}" PATH="$fakebin:$PATH" \
     "$ROOT/bin/fm-spawn.sh" mate-b1-ship "$proj" --mode no-mistakes --yolo off 2>&1)
   status=$?
-  expect_code 0 "$status" "the secondmate's ship spawn should succeed: $out"
+  expect_code 0 "$status" "the secondmate's ship spawn should succeed ($setting): $out"
   assert_pane_launch_home "$(cat "$dir/launch.log")" "$parent" codex "$dir/probe" "$sm" \
-    "a secondmate's crewmate"
-  pass "a secondmate's crewmate runs in the secondmate's home, not the main home its pane names"
+    "a secondmate's crewmate ($setting)"
+  pass "a secondmate's crewmate runs in the secondmate's home, not the main home its pane names ($setting)"
 }
 
-test_fresh_secondmate_spawn_runs_in_its_own_home
-test_secondmate_crewmate_runs_in_the_secondmate_home
+for setting in absent allowlist; do
+  test_fresh_secondmate_spawn_runs_in_its_own_home "$setting"
+  test_secondmate_crewmate_runs_in_the_secondmate_home "$setting"
+done
