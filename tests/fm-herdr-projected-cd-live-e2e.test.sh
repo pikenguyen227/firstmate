@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Real projected spawn guard: only a named Herdr lab session is ever touched.
-# A disposable clone stands in for the already leased copy, so the guard never
-# allocates, returns, or changes the developer's shared Treehouse pool.
+# A disposable worktree of the test project stands in for the already leased
+# copy, so the guard never allocates, returns, or changes the developer's
+# shared Treehouse pool. It must be a worktree of that project rather than a
+# separate clone: fm-spawn's own-clone screen releases a leased copy that does
+# not share the spawning project's Git common directory.
 set -eu
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=tests/fixtures.sh
@@ -89,7 +92,7 @@ for DELAY_ENTRY in 0 1; do
   export DELAY_ENTRY
   CASE="$TMP_ROOT/case-$DELAY_ENTRY"
   mkdir -p "$CASE"
-  git clone -q "$TMP_ROOT/project" "$CASE/slot"
+  git -C "$TMP_ROOT/project" worktree add --quiet -b "projected-cd-slot-$DELAY_ENTRY" "$CASE/slot"
   export TEST_SLOT="$CASE/slot"
   fm_test_spawn_home "$CASE/home" codex
   fm_test_spawn_brief "$CASE/home" projected-cd 'Exercise a projected shell worktree entry.'
