@@ -1,0 +1,25 @@
+tests/fixtures/fm-read-repetition-live.mjs
+  s_1efcd9ff0a0a61::t_669ae393134a4e 49
+tests/fm-secondmate-safety.test.sh
+  s_1efcd9ff0a0a61::t_669ae393134a4e 883,900
+tests/fm-pr-follow-live-e2e.test.sh
+  s_1efcd9ff0a0a61::t_669ae393134a4e 91
+tests/fm-watch-arm.test.sh
+  s_1efcd9ff0a0a61::t_669ae393134a4e 377-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79e19096fabe9102aa67b95fd2534ea727aa9ad6",
+  "prompts": {},
+  "sessions": {
+    "s_1efcd9ff0a0a61": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a230a3-83e1-7cb2-8993-b372f479dad8",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
