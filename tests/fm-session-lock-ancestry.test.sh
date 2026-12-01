@@ -1672,6 +1672,10 @@ test_reanchored_reader_accepts_only_the_recorded_previous_pid() {
   if lock_names_pid "$state" 4203; then
     fail "an unrelated pid was accepted after re-anchor"
   fi
+  printf '4203\n' > "$state/.lock"
+  if lock_names_pid "$state" 4201; then
+    fail "the recorded prior pid was accepted after the current lock moved again"
+  fi
   pass "session-lock: re-anchored readers accept only the current and recorded prior pid"
 }
 

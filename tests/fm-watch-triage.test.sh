@@ -722,7 +722,7 @@ test_aborted_run_superseded_by_busy_verdict() {
     'state: failed · source: run-step · run failed'
   ! signal_crew_provably_working "$STATE/abort.turn-ended" \
     || fail "flag on: a verdict naming no run was absorbed"
-  abort_absorb_case abort-respawn-seed cancelled 'cancelled: aborted by user' busy 2000 on '' kimi fm-spawn
+  abort_absorb_case abort-respawn-seed cancelled 'cancelled: aborted by user' busy 2000 on '' rovo fm-spawn
   ! signal_crew_provably_working "$STATE/abort.turn-ended" \
     || fail "flag on: a respawn-seeded fm-spawn busy record the classifier does not trust was absorbed"
   abort_absorb_case abort-respawn-seed-trusted cancelled 'cancelled: aborted by user' busy 2000 on '' claude fm-spawn
@@ -1724,7 +1724,7 @@ test_secondmate_status_note_surfaced_despite_busy_agent() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the surfaced note failed"
   grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$state/mate.status" >/dev/null \
     || fail "surfaced secondmate note was not queued"
-  pass "a secondmate's status note surfaces even while its own agent is busy"
+  pass "a secondmate's correlated status note surfaces even while its own agent is busy"
 }
 
 test_secondmate_routine_progress_absorbed_then_note_surfaced() {

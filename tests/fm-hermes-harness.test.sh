@@ -45,23 +45,30 @@ native_args=$(ps -o args= -p "$process_pid")
 native_name=$(ps -o comm= -p "$process_pid")
 [ "$native_name" != hermes ] || fail 'identity fixture failed to separate name and module argv'
 # Hermes identity anchors on an interpreter invoked as python or python<N>.
-# A build that re-executes under another name (macOS framework builds run as
-# Python) is outside that contract, so its argv cannot be asserted as Hermes.
+# A macOS framework build may re-exec under Python instead. Assert that real
+# ps output is rejected in that case, then exercise the ps fallback with the
+# same observed module argv under the supported interpreter name.
 native_argv0=${native_args%% *}
+case "$native_args" in
+  *' -m tui_gateway.entry'*) ;;
+  *) fail "identity fixture lost its module argv in ps: $native_args" ;;
+esac
+if [ -r "/proc/$process_pid/cmdline" ]; then
+  [ "$(fm_agent_process_classify unrelated unrelated '' "$process_pid")" = agent ] || fail 'NUL argv identity lost when names/ps args are blind'
+fi
 case "${native_argv0##*/}" in
   python|python[0-9]*)
-    if [ -r "/proc/$process_pid/cmdline" ]; then
-      [ "$(fm_agent_process_classify unrelated unrelated '' "$process_pid")" = agent ] || fail 'NUL argv identity lost when names/ps args are blind'
-    else
-      [ "$(fm_agent_process_classify unrelated unrelated "$native_args" "$process_pid")" = agent ] || fail 'ps argv identity lost when names are blind and NUL argv is absent'
-    fi
-    [ "$(fm_agent_process_classify "$native_name" '' "$native_args")" = agent ] || fail 'ps argv identity lost when NUL argv is absent'
-    identity_note='anchored process identity'
+    ps_args=$native_args
+    identity_note='anchored process identity through ps argv'
     ;;
   *)
-    identity_note="bare-interpreter rejection; real-interpreter argv identity skipped because python3 runs as '${native_argv0##*/}' here"
+    [ "$(fm_agent_process_classify unrelated unrelated "$native_args" "$process_pid")" = other ] || fail 'noncanonical interpreter falsely identified through ps argv'
+    ps_args="python3 ${native_args#* }"
+    identity_note='noncanonical interpreter rejection and canonical ps argv identity'
     ;;
 esac
+[ "$(fm_agent_process_classify unrelated unrelated "$ps_args" "$process_pid")" = agent ] || fail 'canonical ps argv identity lost when names are blind'
+[ "$(fm_agent_process_classify "$native_name" '' "$ps_args")" = agent ] || fail 'canonical ps argv identity lost without a pid'
 [ "$(fm_agent_process_classify "$native_name" '' '')" = other ] || fail 'bare interpreter falsely identified without either argv source'
 kill "$process_pid"
 wait "$process_pid" 2>/dev/null || true
