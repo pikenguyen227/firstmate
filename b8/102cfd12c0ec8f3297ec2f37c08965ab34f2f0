@@ -1,0 +1,20 @@
+tests/fm-opencode-worker-live-e2e.test.sh
+  s_d909f6cc7dcf7c::t_529b5c1a67bf55 24
+  s_d909f6cc7dcf7c::t_b8fe629daee7c1 168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0",
+  "prompts": {},
+  "sessions": {
+    "s_d909f6cc7dcf7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5813dec-af8c-4d2a-b9dc-5dc57ffc7ebc",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
