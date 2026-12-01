@@ -410,6 +410,25 @@ test_sweep_respawns_confirmed_dead_secondmate() {
   pass "sweep: a confirmed-dead secondmate endpoint is killed and respawned"
 }
 
+# The respawned agent, and any agent later restarted in its pane, runs in the
+# mate's own home even though the pane shell names the main home.
+test_sweep_respawn_runs_in_the_mate_home() {
+  local w fb tmuxfb log harness
+  w=$(new_world sweep-home)
+  add_sm_home "$w" sm1 firstmate:fm-sm1
+  fb=$(make_toolchain "$w"); tmuxfb=$(make_liveness_tmux "$w")
+  log="$w/calls.log"; : > "$log"
+  : > "$w/launch.log"
+
+  run_bootstrap "$tmuxfb:$fb" "$w/home" zsh "$log" FM_FAKE_LAUNCH_LOG="$w/launch.log" >/dev/null
+
+  [ -s "$w/launch.log" ] || fail "the confirmed-dead secondmate was not relaunched"
+  harness=$(sed -n 's/^harness=//p' "$w/home/state/sm1.meta" | tail -1)
+  assert_pane_launch_home "$(cat "$w/launch.log")" "$w/home" "$harness" "$w/probe" "$w/sm1" \
+    "session-start liveness respawn"
+  pass "sweep: a respawned secondmate and any in-pane restart run in the mate's own home"
+}
+
 test_sweep_respawns_on_the_recorded_backend() {
   local w fb tmuxfb log out
   w=$(new_world sweep-pinned-backend)
@@ -999,6 +1018,7 @@ test_tmux_agent_state_rejects_malformed_targets_before_probe
 test_herdr_agent_state_preserves_husk_classifier
 test_agent_state_dispatcher_and_compatibility
 test_sweep_respawns_confirmed_dead_secondmate
+test_sweep_respawn_runs_in_the_mate_home
 test_sweep_respawns_on_the_recorded_backend
 test_sweep_recovers_the_durable_secondmate_account
 test_sweep_serializes_distinct_secondmate_relaunches

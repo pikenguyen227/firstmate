@@ -880,6 +880,48 @@ fm_eval_launch() {
   (cd "$pane" && env "$@" PATH="$fakebin:${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" bash -c "$launch")
 }
 
+# fm_test_pane_launch_homes <launch-text> <pane-home> <agent> <scratch-dir>
+# Runs a captured pane launch the way the pane shell does - sourced into that
+# shell - where the shell already exports <pane-home> as FM_HOME, as a pane
+# created by a parent home or initialized by a profile naming one does. <agent>
+# is replaced by a probe that records the FM_HOME it starts with, and after the
+# launch the same shell starts <agent> once more, as an in-pane restart or
+# resume would. Prints "launch=<home>" and then "restart=<home>".
+fm_test_pane_launch_homes() {
+  local launch=$1 pane_home=$2 agent=$3 dir=$4
+  mkdir -p "$dir/probe-bin"
+  cat > "$dir/probe-bin/$agent" <<'SH'
+#!/bin/sh
+printf '%s=%s\n' "${FM_TEST_PROBE_ROLE:-launch}" "${FM_HOME-unset}" >> "$FM_TEST_PROBE_LOG"
+SH
+  chmod +x "$dir/probe-bin/$agent"
+  printf '%s\n' "$launch" > "$dir/pane-launch.sh"
+  : > "$dir/probe.log"
+  env -i HOME="$dir" PATH="$dir/probe-bin:$PATH" TERM=xterm FM_HOME="$pane_home" \
+    FM_TEST_PROBE_LOG="$dir/probe.log" \
+    bash --noprofile --norc -c '. "$1" >/dev/null 2>&1; FM_TEST_PROBE_ROLE=restart "$2" >/dev/null 2>&1' \
+    _ "$dir/pane-launch.sh" "$agent"
+  cat "$dir/probe.log"
+}
+
+# assert_pane_launch_home <launch-text> <pane-home> <agent> <scratch-dir> <want-home> <label>
+# Both the launched agent and a later in-pane restart must start with
+# <want-home>, never the <pane-home> the pane shell was created with.
+assert_pane_launch_home() {
+  local line role home seen= want
+  want=$(cd "$5" && pwd -P) || want=$5
+  while IFS= read -r line; do
+    role=${line%%=*}
+    home=${line#*=}
+    home=$(cd "$home" 2>/dev/null && pwd -P) || home=${line#*=}
+    seen="${seen:+$seen$'\n'}$role=$home"
+  done <<EOF
+$(fm_test_pane_launch_homes "$1" "$2" "$3" "$4")
+EOF
+  assert_equals "launch=$want"$'\n'"restart=$want" "$seen" \
+    "$6: the launched agent and an in-pane restart must both start in home $want, not the pane's $2"
+}
+
 # --- agent-named process stand-ins ------------------------------------------
 #
 # fm_agent_standin <dir> echoes the path of a long-running native executable

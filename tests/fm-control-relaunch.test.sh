@@ -75,7 +75,7 @@ case "${1:-}" in
     payload=${1:-}
     if [ "$literal" = 1 ]; then
       case "$payload" in
-        ". '"*"'") staged=${payload#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || payload=$(cat "$staged") ;;
+        ". '"*"'") staged=${payload#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || { payload=$(cat "$staged"); printf '%s\n' "$payload" > "$D/launch"; } ;;
       esac
       printf '%s\n' "$payload" >> "$D/literal"
       case "$payload" in
@@ -1475,6 +1475,45 @@ test_secondmate_relaunch_picks_up_the_configured_harness_pin() {
     || fail "the configured effort token should come with the pin"
   assert_not_contains "$out" "not a verified harness" "codex is a verified harness"
   pass "fm-control relaunch: a secondmate relaunch re-resolves its durable configured harness pin"
+}
+
+# The replacement a relaunch starts in the mate's existing pane, and any agent
+# later restarted in that pane, must run in the mate's own home even though the
+# pane shell still names the home that relaunched it.
+test_secondmate_relaunch_runs_in_its_own_home() {
+  local dir home out rc
+  dir=$(new_case smhome sm4)
+  home="$dir/home"
+  mkdir -p "$home/config" "$home/data/sm4"
+  printf 'codex\n' > "$home/config/secondmate-harness"
+  printf '# secondmate brief\n' > "$home/data/sm4/brief.md"
+  fm_git_worktree "$dir/proj" "$dir/smhome" sm-branch
+  mkdir -p "$dir/smhome/state" "$dir/smhome/data" "$dir/smhome/bin"
+  printf 'sm4\n' > "$dir/smhome/.fm-secondmate-home"
+  printf '# agents\n' > "$dir/smhome/AGENTS.md"
+  {
+    echo "window=fmses:fm-sm4"
+    echo "endpoint_task_id=sm4"
+    echo "worktree=$dir/smhome"
+    echo "project=$dir/smhome"
+    echo "harness=codex"
+    echo "kind=secondmate"
+    echo "mode=secondmate"
+    echo "yolo=off"
+    echo "model=default"
+    echo "effort=default"
+    echo "home=$dir/smhome"
+  } > "$home/state/sm4.meta"
+  printf '%s\n' "fm-sm4" > "$dir/fake/windows"
+  printf '%s' "$dir/smhome" > "$dir/fake/cwd"
+  printf 'codex' > "$dir/fake/command"
+  printf 'codex' > "$dir/fake/becomes"
+  out=$(run_control "$dir" sm4 relaunch); rc=$?
+  expect_code 0 "$rc" "the secondmate relaunch should succeed"$'\n'"$out"
+  assert_present "$dir/fake/launch" "the relaunch sent no replacement launch"
+  assert_pane_launch_home "$(cat "$dir/fake/launch")" "$home" codex "$dir/probe" "$dir/smhome" \
+    "fm-control relaunch of a secondmate"
+  pass "fm-control relaunch: a secondmate's replacement and any in-pane restart run in its own home"
 }
 
 # The relaunch half of the opt-in scope: a pin file that declares no
@@ -3359,6 +3398,7 @@ test_prior_harness_turnend_registry_entry_is_cleared
 test_wiring_removal_failure_refuses_before_replacement_arm
 test_turnend_auth_paths_are_owned_by_the_control_adapter
 test_secondmate_relaunch_picks_up_the_configured_harness_pin
+test_secondmate_relaunch_runs_in_its_own_home
 test_secondmate_claude_relaunch_keeps_local_settings
 test_secondmate_relaunch_lands_on_the_per_mate_pin
 test_secondmate_relaunch_uses_the_default_for_an_unpinned_mate
