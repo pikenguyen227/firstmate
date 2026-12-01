@@ -897,6 +897,8 @@ SH
   chmod +x "$dir/probe-bin/$agent"
   printf '%s\n' "$launch" > "$dir/pane-launch.sh"
   : > "$dir/probe.log"
+  # $1 and $2 are the inner shell's positional parameters, expanded there.
+  # shellcheck disable=SC2016
   env -i HOME="$dir" PATH="$dir/probe-bin:$PATH" TERM=xterm FM_HOME="$pane_home" \
     FM_TEST_PROBE_LOG="$dir/probe.log" \
     bash --noprofile --norc -c '. "$1" >/dev/null 2>&1; FM_TEST_PROBE_ROLE=restart "$2" >/dev/null 2>&1' \
@@ -908,7 +910,7 @@ SH
 # Both the launched agent and a later in-pane restart must start with
 # <want-home>, never the <pane-home> the pane shell was created with.
 assert_pane_launch_home() {
-  local line role home seen= want
+  local line role home seen='' want
   want=$(cd "$5" && pwd -P) || want=$5
   while IFS= read -r line; do
     role=${line%%=*}
