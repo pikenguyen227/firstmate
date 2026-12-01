@@ -1988,6 +1988,45 @@ test_claim_without_numeric_session_lock_is_not_open() {
   pass "auto-arm: a claim is open only under a numeric session lock its owner descends from"
 }
 
+# A claim written before the ps fallback pinned its time zone records the
+# owner's start time in the ambient zone. It still names the same live owner.
+test_legacy_ambient_zone_claim_stays_open() {
+  local dir rc
+  dir=$(make_primary_dir "$TMP_ROOT/v2-legacy-zone-claim")
+  : > "$dir/state/.last-watcher-beat"
+  if ! LC_ALL=C ps -p "$$" -o lstart= -o command= >/dev/null 2>&1; then
+    pass "auto-arm: legacy ambient-zone claim skipped where ps -o lstart= is unsupported"
+    return
+  fi
+  probe() {  # <owner|other>: whose ambient-zone ps line the claim records
+    FM_STATE_OVERRIDE="$dir/state" FM_PROC_ROOT_OVERRIDE="$dir/no-proc" TZ=FMT-9 bash -c '
+        . "$1/bin/fm-wake-lib.sh"
+        sleep 60 &
+        owner=$!
+        sleep 61 &
+        other=$!
+        subject=$owner
+        [ "$2" = owner ] || subject=$other
+        legacy=$(COLUMNS=10000 LC_ALL=C ps -p "$subject" -o lstart= -o command= | sed "s/^[[:space:]]*//")
+        [ -n "$legacy" ] || exit 97
+        [ "$legacy" != "$(fm_pid_identity "$owner")" ] || exit 95
+        printf "epoch=471 owner_pid=%s outcome=arming updated_at=1\n%s\n" "$owner" "$legacy" \
+          > "$1/state/.claude-autoarm-epoch"
+        printf "%s\n" "$$" > "$1/state/.lock"
+        fm_autoarm_claim_open "$1/state"; rc=$?
+        kill "$owner" "$other" 2>/dev/null
+        exit "$rc"
+      ' _ "$dir" "$1"
+  }
+  probe owner; rc=$?
+  [ "$rc" -ne 97 ] || fail "could not read the probe owner's ambient-zone ps line"
+  [ "$rc" -ne 95 ] || fail "the ambient-zone record is indistinguishable from the pinned identity"
+  expect_code 0 "$rc" "a live claim recorded with its owner's ambient-zone start time must stay open"
+  probe other; rc=$?
+  expect_code 1 "$rc" "a claim recording another process's ambient-zone identity must not be open"
+  pass "auto-arm: a legacy ambient-zone claim stays open for its live owner and for no other process"
+}
+
 # Identity is mandatory at read time: a bare identityless one-line arming
 # ledger naming an unrelated live pid is NOT an open claim - it must neither
 # defer the hook nor survive as the current entry, whatever the beacon says.
@@ -2561,6 +2600,7 @@ test_stuck_generation_claim_is_superseded_and_rearms
 test_orphaned_claim_from_dead_session_is_superseded_by_replacement
 test_resumed_same_id_session_supersedes_the_orphan
 test_claim_without_numeric_session_lock_is_not_open
+test_legacy_ambient_zone_claim_stays_open
 test_recycled_bridge_claim_stays_open_on_session_id_match
 test_identityless_ledger_never_defers
 test_superseded_owner_never_reinvokes_the_arm

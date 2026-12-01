@@ -2059,6 +2059,28 @@ test_dirty_leased_slot_is_kept_without_a_thread() {
   pass "fm-spawn.sh --backend t3code: a leased slot holding uncommitted work gets no thread and keeps its lease"
 }
 
+# A pool that only hands out worktrees of another clone of the repository gets
+# no thread: each lease is released, and the refusal names the rejected slots.
+test_foreign_clone_lease_is_released_and_refused() {
+  local id out rc foreign
+  id=$(t3_uid t3foreignz)
+  t3_case spawn-foreign-clone
+  t3_worker_setup "$id"
+  git clone --quiet "$WORKER_PROJ" "$CASE_DIR/other-clone"
+  foreign="$CASE_DIR/foreign-slot"
+  git -C "$CASE_DIR/other-clone" worktree add --quiet --detach "$foreign"
+  WORKER_WT=$foreign
+  out=$(t3_worker_spawn "$id" claude --model claude-sonnet-5); rc=$?
+  expect_code 1 "$rc" "a lease on another clone's worktree must refuse the spawn"$'\n'"$out"
+  assert_contains "$out" "kept handing out worktrees of another clone" "the refusal must explain the foreign leases"
+  assert_contains "$out" "foreign-slot (worktree of git common dir" "the refusal must name the rejected slot and its clone"
+  [ "$(grep -c "\"args\":\"return $foreign --if-lease-holder $id\"" "$LOG")" -eq 4 ] \
+    || fail "each foreign lease must be released before the next attempt"$'\n'"$out"
+  [ -z "$(t3_dispatch_types)" ] || fail "no thread may be launched on another clone's worktree, got '$(t3_dispatch_types)'"
+  assert_absent "$CASE_DIR/state/$id.meta" "a refused spawn records nothing"
+  pass "fm-spawn.sh --backend t3code: foreign-clone leases are released and the refusal names the rejected slots"
+}
+
 # A clean slot whose refresh fails holds nothing to lose, so it gets no thread
 # and goes back to the pool.
 test_clean_slot_refresh_failure_returns_lease() {
@@ -2815,6 +2837,7 @@ test_launch_gate_failure_returns_lease
 test_refused_launch_turn_archives_thread_and_returns_lease
 test_misbound_thread_launch_returns_lease
 test_dirty_leased_slot_is_kept_without_a_thread
+test_foreign_clone_lease_is_released_and_refused
 test_clean_slot_refresh_failure_returns_lease
 test_aborted_t3_secondmate_spawn_removes_home_env
 test_nested_t3_secondmate_home_reaped_before_removal

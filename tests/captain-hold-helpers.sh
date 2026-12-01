@@ -41,20 +41,6 @@ run_lavish() {  # <home> <command args...>
     "$ROOT/bin/fm-procevent-lavish.sh" "$@"
 }
 
-install_fake_lavish_listener() {  # <home>/fakebin
-  local fakebin=$1
-  fm_test_track_procevent_home "$(dirname "$fakebin")"
-  cat > "$fakebin/lavish-axi" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in
-  --version) printf '0.1.79\n' ;;
-  poll) while :; do sleep 1; done ;;
-  *) exit 0 ;;
-esac
-SH
-  chmod +x "$fakebin/lavish-axi"
-}
-
 # The generic process-event runner, run against this suite's isolated home and
 # its own claim root, so a review armed here can never contend with a real one.
 run_procevent() {  # <home> <command args...>

@@ -990,7 +990,7 @@ test_codex_crewmate_launch_disables_the_hook_layer() {
   status=$?
   expect_code 0 "$status" "codex crewmate spawn should succeed"$'\n'"$out"
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  assert_contains "$launch" "-c features.hooks=false" \
+  assert_contains "$launch" "--disable hooks" \
     "codex crewmate launch did not disable the hook layer that blocks it on a trust modal"
   # The opposite posture: this flag RUNS the untrusted hooks instead of
   # disabling them, so a launch must never reach for it.
@@ -1020,7 +1020,7 @@ test_codex_secondmate_launch_keeps_the_hook_layer() {
   status=$?
   expect_code 0 "$status" "codex secondmate spawn should succeed"$'\n'"$out"
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  assert_not_contains "$launch" "features.hooks=false" \
+  assert_not_contains "$launch" "--disable hooks" \
     "codex secondmate launch disabled the project hooks its own primary supervision depends on"
   assert_contains "$launch" "--approve-for-me" \
     "codex secondmate launch did not use automatic approval review"
@@ -2948,10 +2948,10 @@ test_codex_permission_modes() {
         assert_not_contains "$launch" '--ask-for-approval' "default must not add an approval flag"
       fi
       if [ "$kind" = secondmate ]; then
-        assert_not_contains "$launch" 'features.hooks=false' "secondmate must retain primary hooks"
+        assert_not_contains "$launch" '--disable hooks' "secondmate must retain primary hooks"
         assert_not_contains "$launch" 'notify=' "secondmate must retain its own turn-end wiring"
       else
-        flags+='-c features.hooks=false -c '
+        flags+='--disable hooks -c '
         assert_contains "$launch" 'notify=' "worker must retain its turn-end notification"
       fi
       assert_contains "$launch" "$flags" "permission selection changed model, effort, or hook flags"

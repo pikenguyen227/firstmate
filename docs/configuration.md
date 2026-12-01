@@ -2333,14 +2333,12 @@ Firstmate invokes the resolve path directly after writing the brief, without a p
 **What the model receives**
 
 When on and at least one rule exists, the tool sends the project name and only the brief's top-level `# Task` section as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule.
-The privacy screen checks that exact Task text and the project name for likely secrets, connection strings, private addresses, internal-looking hosts, and non-public hosts before sending; version and dist tags after `@`, such as `@v4`, `@latest`, and `@18.2.0`, are not treated as hosts.
+The privacy screen checks that exact Task text and the project name for likely secrets, connection strings, private addresses, internal-looking hosts, and non-public hosts (any host outside a fixed list of well-known public domains, including a scheme-less `host:port` or `user@host` and any IPv4 literal outside loopback) before sending; version and dist tags after `@`, such as `@v4`, `@latest`, and `@18.2.0`, are not treated as hosts.
 A match, a missing or empty Task section, or a missing screen tool sends nothing and returns `escalate` with a `task text not sent:` reason naming only the match kind. The screen prefers false positives, which cost only ordinary intake.
 OpenRouter's Decisions API and a `systemone` host accept the same Choice request shape and return the same typed answer, including confidence and a probability per option.
 For OpenAI's Decisions API the resolver rewrites that request into OpenAI's shape - the state as JSON text `input` and one `choice` question named `rule` whose `choices` are the same options - and maps the answer's per-option probability array back; a refusal, a missing or duplicated rule answer, or duplicated option values is rejected as malformed.
 Every provider then uses the same response validation and post-model gates.
 The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract.
-Job instructions may go to the configured model provider only when they carry no sensitive information, so a conservative pattern screen checks that exact text first for likely secrets, connection strings, private or link-local addresses, internal-looking hostnames, and any host outside a fixed list of well-known public domains, including a scheme-less `host:port` or `user@host` and any IPv4 literal outside loopback; a version or dist-tag after `@` is not read as a host.
-A screen match, a brief with no non-empty Task section, or a missing screen tool sends nothing and returns `escalate` with a `task text not sent:` reason that names only the kind of match, never the matched text.
 
 The screened Task text includes its nested headings but no scaffold-derived kind or delivery-mode tag.
 There is no whole-brief fallback; task-specific headings outside a non-empty top-level `# Task` do not authorize sending any text.

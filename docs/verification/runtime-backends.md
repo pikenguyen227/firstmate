@@ -913,9 +913,6 @@ Verified 2026-10-06 with codex-cli 0.160.1.
 `codex --help` describes `--approve-for-me` as `Route approval requests through automatic review using the workspace-write sandbox`.
 A managed-settings reproduction showed that `--dangerously-bypass-approvals-and-sandbox --disable hooks` could leave user-reviewed approvals active even while the sandbox bypass applied.
 Replacing that flag with `--approve-for-me --disable hooks` selected automatic approval review and the workspace-write sandbox.
-On codex-cli 0.167.0, that flag pair is rejected as a sandbox conflict. The
-worker launch now uses `--approve-for-me -c features.hooks=false`, which the
-installed CLI accepts and still lists the `hooks` feature as disabled.
 
 A real worker in that posture appended its authorized Firstmate status channel, inspected its steering channel, queried the no-mistakes service, completed `git push --dry-run`, and completed a GitHub read.
 The networked operations initially required automatic review because the workspace-write sandbox begins with network access disabled, then completed after that review.

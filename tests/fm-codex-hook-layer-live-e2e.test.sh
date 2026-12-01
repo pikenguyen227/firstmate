@@ -74,10 +74,6 @@ test_installed_codex_accepts_requested_hook_disablement_for_the_captured_crewmat
     *) fail "codex $CODEX_VERSION captured launch omitted --approve-for-me" ;;
   esac
   case " $flags " in
-    *' -c features.hooks=false '*) ;;
-    *) fail "codex $CODEX_VERSION captured launch omitted the hook disablement" ;;
-  esac
-  case " $flags " in
     *' --dangerously-bypass-approvals-and-sandbox '*)
       fail "codex $CODEX_VERSION captured launch retained the complete-bypass posture"
       ;;

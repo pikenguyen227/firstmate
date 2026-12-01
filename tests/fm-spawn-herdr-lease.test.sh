@@ -223,6 +223,22 @@ test_foreign_clone_lease_is_released_and_refused() {
   pass "Herdr releases a foreign-clone lease and refuses after the same three retries as pane allocation"
 }
 
+test_unresolvable_lease_names_the_lease_it_keeps() {
+  local id=lease-unresolvable dir out status plain
+  dir=$(make_lease_case "$id")
+  plain="$dir/not-a-worktree"
+  mkdir -p "$plain"
+  out=$(FM_FAKE_SLOT_OVERRIDE="$plain" run_lease_spawn "$dir" "$id")
+  status=$?
+  [ "$status" -ne 0 ] || fail "Herdr spawn adopted a lease that is no worktree"$'\n'"$out"
+  assert_contains "$out" "stays leased to $id" "a refused lease that was not released went unnamed"
+  assert_contains "$out" "treehouse return --force $plain" "a refused lease did not name the command that releases it"
+  [ ! -e "$dir/fake/returned" ] || fail "a lease that needs inspection was returned"
+  [ ! -e "$dir/home/state/$id.meta" ] || fail "refused Herdr spawn published task metadata"
+  [ ! -e "$dir/fake/launched-command" ] || fail "refused Herdr spawn launched a worker"
+  pass "a lease whose clone cannot be resolved stays leased and names the command that releases it"
+}
+
 test_aborted_spawn_names_the_lease_it_keeps() {
   local id=lease-aborted dir out status
   dir=$(make_lease_case "$id")
@@ -536,6 +552,7 @@ test_fresh_spawn_leases_and_moves_the_top_level_shell
 test_local_secondmate_leases_from_its_own_pool
 test_failed_lease_refuses_without_a_record
 test_foreign_clone_lease_is_released_and_refused
+test_unresolvable_lease_names_the_lease_it_keeps
 test_aborted_spawn_names_the_lease_it_keeps
 test_rolled_back_spawn_after_launch_names_the_lease_it_keeps
 test_abort_returns_a_clean_lease_once_the_pane_is_gone

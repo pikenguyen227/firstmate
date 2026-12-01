@@ -2568,7 +2568,7 @@ fm_pid_descends_from() {  # <pid> <ancestor>
 # Claude session (the Stop payload's session_id) also finds a claim recorded
 # under another session not open.
 fm_autoarm_claim_open() {  # <state-dir> [grace] [claude-session]
-  local state=$1 grace=${2:-${FM_GUARD_GRACE:-300}} session=${3:-} epoch current lock_pid lock_identity recorded
+  local state=$1 grace=${2:-${FM_GUARD_GRACE:-300}} session=${3:-} epoch lock_pid lock_identity recorded
   epoch="$state/.claude-autoarm-epoch"
   case "$grace" in
     ''|*[!0-9]*|0) grace=300 ;;
@@ -2580,10 +2580,7 @@ fm_autoarm_claim_open() {  # <state-dir> [grace] [claude-session]
     return 1
   fi
   fm_pid_alive "$FM_AUTOARM_OWNER" || return 1
-  [ -n "$FM_AUTOARM_IDENTITY" ] || return 1
-  current=$(fm_pid_identity "$FM_AUTOARM_OWNER" 2>/dev/null) || return 1
-  [ -n "$current" ] || return 1
-  [ "$current" = "$FM_AUTOARM_IDENTITY" ] || return 1
+  fm_pid_identity_matches "$FM_AUTOARM_OWNER" "$FM_AUTOARM_IDENTITY" || return 1
   lock_pid=$(sed -n '1p' "$state/.lock" 2>/dev/null || true)
   _fm_wake_require_session_lock
   fm_session_pid_valid "$lock_pid" || return 1

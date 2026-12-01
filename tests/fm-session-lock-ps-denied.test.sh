@@ -675,9 +675,9 @@ test_procinfo_helper_fails_closed() {
   pass "fm-procinfo.py: dead pid and broken offsets both produce an empty refusal"
 }
 
-# Fold the one byte a Linux ps build picks for a control byte onto the
+# Fold the rendering a ps build picks for a control byte onto the
 # placeholder the /proc route writes, so the two routes can be compared
-# by shape instead of by that build's choice. The /proc route renders a
+# by shape instead of by that build's choice.
 # ps may show raw controls, octal escapes, or BSD vis spellings, and may
 # preserve UTF-8 or display its bytes separately. Fold only those renderings
 # and spaces before comparing argv; ppid and comm are compared exactly below.
@@ -818,25 +818,24 @@ os.execv(sys.executable, [sys.executable, "-c", "import sys,time; open(sys.argv[
       || { kill "$child"; fail "provider refused empty-element child"; }
     kill "$child" 2>/dev/null
     wait "$child" 2>/dev/null || :
+    # A ps build either drops trailing empty argv elements or prints one
+    # separator per element; the provider always drops them.
+    case "$shape" in
+      one|two) expected=${expected%"${expected##*[! ]}"} ;;
+    esac
     [ "$got" = "$expected" ] || fail "$shape argv routes disagree: provider '$got', ps '$expected'"
     args=${got##*$'\t'}
     case "$shape" in
-      one|two)
-        case "$args" in
-          *"$marker --resume"*) ;;
-          *) fail "$shape argv lost the final named argument: '$args'" ;;
-        esac
-        ;;
-      middle|space)
-        [ "$shape" = middle ] && suffix='aa  bb' || suffix='tail '
-        case "$args" in
-          *"$marker $suffix") ;;
-          *) fail "$shape argv lost element spacing: '$args'" ;;
-        esac
-        ;;
+      one|two) suffix='--resume' ;;
+      middle) suffix='aa  bb' ;;
+      space) suffix='tail ' ;;
+    esac
+    case "$args" in
+      *"$marker $suffix") ;;
+      *) fail "$shape argv lost element spacing: '$args'" ;;
     esac
   done
-  pass "empty argv elements and argument spaces match this host's ps route"
+  pass "trailing empty argv elements are dropped; interior empties and argument spaces survive"
 }
 
 test_unreadable_owner_refuses_acquisition() {
@@ -895,7 +894,7 @@ SH
   # The ppid is a walk input, not an identity field: a ppid that cannot be
   # read only ends the ancestry walk one hop early, which is the
   # conservative direction. The base read it the same tolerant way, and
-  # the grok and kimi harness suites pin that - their stubbed ps answers
+  # the kimi harness suite pins that - its stubbed ps answers
   # comm= and args= and refuses every other question.
   PATH="$fakebin:$PATH" FM_TEST_FAILED_FIELD=ppid bash -c '
     . "$1"

@@ -564,8 +564,6 @@ tests/fm-x-mode.test.sh
 EOF
 }
 
-PROVEN_ISOLATED_CACHE=$(list_proven_isolated)
-
 # Per-script CI duration hints, one "<path> <ms>" per line, from the committed
 # timings file. Measurement provenance and the refresh procedure are owned by
 # docs/fm-test-portable-shards.md.
@@ -698,7 +696,7 @@ is_proven_isolated_script() {
   local want=$1 line
   while IFS= read -r line; do
     [ "$line" = "$want" ] && return 0
-  done <<<"$PROVEN_ISOLATED_CACHE"
+  done < <(list_proven_isolated)
   return 1
 }
 
@@ -709,10 +707,9 @@ is_proven_isolated_script() {
 # lands here by default instead of falling out of every lane.
 list_portable_serial() {
   local s base fam
-  local LC_ALL=C
-  for s in tests/*.test.sh; do
-    [ -f "$s" ] || continue
-    base=${s##*/}
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    base=$(basename "$s")
     fam=$(family_for_basename "$base")
     if [ "$fam" = "real-herdr-gated" ]; then
       continue
@@ -721,7 +718,7 @@ list_portable_serial() {
       continue
     fi
     printf '%s\n' "$s"
-  done
+  done < <(all_repo_tests)
 }
 
 # Measured portable-serial script durations in milliseconds, from the
@@ -845,7 +842,7 @@ select_proven_isolated() {
 }
 
 select_lane() {
-  local want=$1 s shard idx found=0 serial_list
+  local want=$1 s shard idx found=0
   case "$want" in
     portable-parallel-1)
       while IFS= read -r s; do
@@ -862,12 +859,11 @@ select_lane() {
       done < <(list_portable_parallel_2)
       ;;
     portable-serial)
-      serial_list=$(list_portable_serial)
       while IFS= read -r s; do
         [ -n "$s" ] || continue
         add_script "$s"
         found=1
-      done <<<"$serial_list"
+      done < <(list_portable_serial)
       ;;
     portable-serial-*)
       # One separate-runner shard of the same remainder, still serial in itself.

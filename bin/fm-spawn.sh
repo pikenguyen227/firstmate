@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Spawn a direct report: a crewmate in a treehouse or Orca worktree, or a
 # secondmate in its isolated firstmate home.
-# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>|--branch-name <name>|--branch-pattern <pattern>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
+# Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>|--branch-name <name>] [--branch-pattern <regex>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> <project-dir> --relaunch [--preflight] [--harness <name>] [--backend <name>]
 #        fm-spawn.sh <task-id> [<firstmate-home>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] --secondmate
@@ -3028,7 +3028,7 @@ launch_template() {
     # naming it is passed. A record that cannot be published stops the spawn.
     printf '%s' '__MODELFLAG____EFFORTFLAG____BRIEFDOORBELL__'
     ;;
-  # -c features.hooks=false requests that codex
+  # --disable hooks (equivalent to -c features.hooks=false) requests that codex
   # turn its whole lifecycle-hook layer off for CREWMATE and SCOUT launches only.
   # Without it a crewmate launch parks forever on codex's hook-trust modal
   # ("N hooks are new or changed"), whose selection sits on "Review hooks" -
@@ -3061,7 +3061,7 @@ launch_template() {
     if [ "$kind" = secondmate ]; then
       printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     else
-      printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ -c features.hooks=false -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __MODELFLAG____EFFORTFLAG__-c project_doc_max_bytes=__CODEXDOCMAX__ __CODEXAPPROVALFLAG__ --disable hooks -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     fi
     ;;
   opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT='\''{"permission":{"*":"allow"}__EFFORTFLAG__}'\'' __OPENCODEBIN__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
@@ -4835,7 +4835,7 @@ spawn_lease_task_slot() {
       return 0
     fi
     [ -n "$SPAWN_WT_FOREIGN_COMMON" ] || {
-      echo "error: treehouse get --lease returned '$WT': $SPAWN_WT_REASON" >&2
+      echo "error: treehouse get --lease returned '$WT': $SPAWN_WT_REASON; it stays leased to $ID; once inspected, release it with 'treehouse return --force $WT' from $PROJ_ABS" >&2
       exit 1
     }
     slot=$(real_path_or_raw "$WT")
@@ -4843,12 +4843,12 @@ spawn_lease_task_slot() {
     $slot (worktree of git common dir '$SPAWN_WT_FOREIGN_COMMON')"
     foreign_count=$((foreign_count + 1))
     if ! (cd "$PROJ_ABS" && spawn_treehouse return "$WT" --if-lease-holder "$ID") >/dev/null 2>&1; then
-      echo "error: could not release foreign-clone lease $WT; inspect it before retrying" >&2
+      echo "error: could not release foreign-clone lease $WT, so it stays leased to $ID; once inspected, release it with 'treehouse return --force $WT' from $PROJ_ABS" >&2
       exit 1
     fi
     if [ "$foreign_count" -gt 3 ]; then
       echo "error: treehouse get kept handing out worktrees of another clone instead of this home's project '$PROJ_ABS' (treehouse root '${SPAWN_TREEHOUSE_ROOT:-configured default}'); rejected slots:$foreign_report
-  these slots were not used by this task; inspect the pool before a new spawn; inspect window $T" >&2
+  these slots were not used by this task; inspect the pool before a new spawn" >&2
       exit 1
     fi
   done

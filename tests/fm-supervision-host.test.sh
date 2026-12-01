@@ -376,7 +376,7 @@ test_attended_close_that_turns_main_only_before_its_turn_passes_to_main() {
 }
 
 
-# Grok and OpenCode have no mirror writer, because they cannot record a
+# OpenCode has no mirror writer, because it cannot record a
 # session's first captain prompt, and neither Codex nor omp has a proven one,
 # so none of them has a verified dialog mirror: every attended close reaches
 # main as without the host, while the away posture, which needs no mirror,
@@ -406,7 +406,7 @@ test_primary_without_a_verified_mirror_runs_away_only() {
   assert_re '^POSTURE: AWAY\.' "$home/engine-call.1" "the away wake must carry the away tail"
   [ ! -s "$home/host.rc" ] || fail "a handled away wake on opencode reached main: $(cat "$home/host.out")"
   kill -TERM "$(awk -F '\t' '$1 == "host" { print $2 }' "$home/state/.supervision-host")"
-  wait_until_deadline 60 host_exited "$home" || fail "away grok: the host did not stop on TERM"
+  wait_until_deadline 60 host_exited "$home" || fail "away opencode: the host did not stop on TERM"
   pass "host: a primary with no verified dialog mirror keeps every attended close on main, and its away posture still runs"
 }
 
