@@ -23,8 +23,10 @@ The OpenCode worker busy-state plugin written by `bin/fm-spawn.sh` also targets 
 | Turn end | With the watcher plugin deliberately absent in a separate disposable primary, the guard queued exactly one `TURN WOULD END BLIND` follow-up, then its latch stopped a second follow-up. |
 | Pretool deny | `ctx.tool.hook("execute.before")` rejected a backgrounded `fm-watch-arm.sh` shell command; OpenCode stored the tool as `executed:false` and the command's sentinel was absent. |
 | Worker scope | A real linked worker worktree with in-flight metadata and a TUI turn created no watch lock. |
-| Restart and trust | `/exit` followed by `--continue` kept the session id, ran one digest in the new process, and reclaimed the dead pre-restart lock pid with `session.inbox.enqueued` subscribed. With only `session.created` subscribed, an earlier resume queued no digest and left the dead pid in `state/.lock`, which is why the enqueued-input trigger is retained. `--continue` launched without a project trust dialog. |
-| Headless limit | `opencode run` consumed an immediate queued digest, exited, and received no later watcher prompt after a status event; no persistent watcher remained. That pass included the `session.inbox.enqueued` trigger, which ships; a run with only `session.created` queued no digest. |
+| Restart and trust | `/exit` followed by `--continue` kept the session id, ran one digest in the new process, and reclaimed the dead pre-restart lock pid with `session.inbox.enqueued` subscribed. With only `session.created` subscribed, an earlier resume queued no digest and left the dead pid in `state/.lock`. `--continue` launched without a project trust dialog. |
+| Headless limit | `opencode run` consumed an immediate queued digest, exited, and received no later watcher prompt after a status event; no persistent watcher remained. That pass included the `session.inbox.enqueued` trigger; a run with only `session.created` queued no digest. |
+
+The current OpenCode 2 plugin handles only `session.created`, so the experimental enqueued-input results above do not establish current resume or headless delivery; [session-start nudge](../sessionstart-nudge.md#opencode) owns the current transport contract.
 
 The same four isolated Firstmate behavior scripts were run before and after this port.
 Before the edit, `fm-captain-hold-lifecycle`, `fm-watch-triage`, and `fm-remote-secondmate-lifecycle-e2e` failed, while `fm-wake-queue` passed.
