@@ -5,11 +5,15 @@
 # CONTRACT (this header is the one owner of the store's format).
 #   - Store: $STATE/branch-outcomes.jsonl, strictly APPEND-ONLY. One JSON
 #     object per line: {"seq":N,"epoch":N,"task":"...","wake":"...",
-#     "verdict":"routine"|"captain","summary":"...","silent":true|false,
+#     "verdict":"routine"|"captain"|"notice","summary":"...","silent":true|false,
 #     "statusEndpoint":N,"statusIdent":"..."}. Legacy rows without `silent`
 #     or status provenance remain valid and are treated as visible. A silent
 #     row must have verdict `routine`; the branch prompt and delivery consumers
 #     own the additional no-change eligibility rule.
+#     A notice is a deterministic followed-PR outcome, rendered directly without
+#     a processing turn. Its nonempty wake is an idempotency key: appending the
+#     same notice returns its existing sequence. A different summary for that
+#     key refuses. Notice creation requires config/pr-follow.
 #     Every read and append validates the complete log as a gap-free sequence;
 #     malformed, duplicate, or reordered rows fail closed.
 #     Existing lines are never rewritten, reordered, or deleted by any
@@ -44,6 +48,12 @@
 #     before the marker existed or switched between Pi and the host, presents
 #     its delivered captain rows again, dated and check-first, until main
 #     acknowledges them. A marker ahead of the read cursor fails closed.
+#   - Notice cursor: $STATE/.branch-notices-cursor holds the highest notice
+#     displayed by the active primary. It is separate from the model-facing
+#     read/processed markers, so a drain can never consume an unseen notice.
+#     Pi uses notices/mark-notices under this script's lock. Claude's existing
+#     display-only mod writes it after $.ui.log, under its single active-owner
+#     session check. A malformed cursor refuses rather than skipping a notice.
 #   - Outcome index: $STATE/.<task>.branch-outcome-index stores one bounded
 #     cache of the latest outcome's status provenance. The authoritative copy
 #     is in the append-only row. $STATE/.branch-outcome-index-ready is removed
@@ -57,6 +67,18 @@
 #     Main-actor drain calls processed-init under the outcome lock when that
 #     ready marker is absent or invalid, on every harness; only a genuine store
 #     fault keeps the lost-wake backstop skipped.
+#   - Tail copy: $STATE/.branch-outcomes-tail.jsonl holds the newest
+#     OUTCOME_TAIL_ROWS store lines verbatim, and only as many of the newest
+#     as fit in OUTCOME_TAIL_MAX_BYTES (1 MiB): older rows leave first, a row
+#     is never shortened, and a newest row larger than the budget leaves the
+#     copy empty. It is replaced atomically after each append. It is a
+#     read-only display source for readers that cannot read the
+#     unbounded store (the Claude Code Calm mod's supervision notes, whose file
+#     read rejects over 4 MiB); it is never authoritative, and a failed refresh
+#     leaves the stored outcome and its delivery untouched. seed-tail creates
+#     it from a bounded window of the store's newest complete rows when it is
+#     absent, so a home whose store predates it gains one at its next session
+#     start without scanning lifetime history.
 #   - Every mutation runs under $STATE/.branch-outcomes.lock so the branch
 #     extension and a concurrent session-start replay cannot interleave.
 #   - The store is written BEFORE the outcome is delivered to main
@@ -64,9 +86,13 @@
 #     conversation memory.
 #
 # Usage:
-#   fm-branch-outcome.sh append --task <id> --verdict routine|captain \
+#   fm-branch-outcome.sh append --task <id> --verdict routine|captain|notice \
 #       --summary <text> [--wake <text>] [--silent true|false]
 #     Append one outcome record; prints the assigned seq.
+#   fm-branch-outcome.sh notices
+#     Print notices not yet displayed, independently of model-facing cursors.
+#   fm-branch-outcome.sh mark-notices --through <seq>
+#     Advance the notice cursor after direct display, never after model delivery.
 #   fm-branch-outcome.sh unread
 #     Print every unread record (raw JSONL). Exit 0 with no output when none.
 #   fm-branch-outcome.sh mark-read --through <seq>
@@ -116,6 +142,12 @@
 #     acknowledge that row. Prints nothing when nothing replayable is unread.
 #     Run it only when the session holds the lock (fm-session-start.sh owns the
 #     call site).
+#   fm-branch-outcome.sh seed-tail
+#     Under the lock, when the store has rows and the display tail copy is
+#     absent, validate only the newest complete rows within the display-tail
+#     row and byte budget and write the copy from them; otherwise read and
+#     change nothing. fm-session-start.sh runs it at every locked session
+#     start, on every harness and away posture, before the drain.
 set -eu
 
 SCRIPT_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)"
@@ -126,12 +158,16 @@ SCRIPT_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd
 
 STORE="$STATE/branch-outcomes.jsonl"
 CURSOR="$STATE/.branch-outcomes-cursor"
+NOTICE_CURSOR="$STATE/.branch-notices-cursor"
 PROCESSED="$STATE/.branch-outcomes-processed"
 LOCK="$STATE/.branch-outcomes.lock"
 MAX_SAFE_SEQ=9007199254740991
 OUTCOME_INDEX_VERSION=fm-branch-outcome-index-v1
 OUTCOME_INDEX_MAX_BYTES=512
 OUTCOME_INDEX_READY="$STATE/.branch-outcome-index-ready"
+OUTCOME_TAIL="$STATE/.branch-outcomes-tail.jsonl"
+OUTCOME_TAIL_ROWS=200
+OUTCOME_TAIL_MAX_BYTES=1048576
 # The "recordedAgo" field present and unprocessed add to captain rows (see the
 # usage above).
 # Callers pass --argjson now "$(date +%s)".
@@ -142,7 +178,7 @@ RECORDED_AGO_JQ='def recorded_ago: ([$now - .epoch, 0] | max) as $s
     else "\($s / 86400 | floor)d" end;'
 
 usage() {
-  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain --summary <text> [--wake <text>] [--silent true|false] | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay" >&2
+  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain|notice --summary <text> [--wake <text>] [--silent true|false] | notices | mark-notices --through <seq> | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay | seed-tail" >&2
   exit 2
 }
 
@@ -209,9 +245,10 @@ read_processed() {
   printf '%s\n' "$value"
 }
 
-last_seq() {
-  [ -s "$STORE" ] || { printf '0\n'; return 0; }
-  jq -Rse '
+last_seq() { # [<file> [<first expected seq, or null for a bounded suffix>]]
+  local file=${1:-$STORE} start=${2:-1}
+  [ -s "$file" ] || { printf '0\n'; return 0; }
+  jq -Rse --argjson start "$start" '
     def valid:
       type == "object"
       and (
@@ -227,7 +264,7 @@ last_seq() {
       and ((.seq | type) == "number" and .seq >= 1 and .seq <= 9007199254740991 and .seq == (.seq | floor))
       and ((.epoch | type) == "number" and .epoch >= 0 and .epoch == (.epoch | floor))
       and ((.task | type) == "string" and (.wake | type) == "string")
-      and ((.summary | type) == "string" and (.verdict == "routine" or .verdict == "captain"))
+      and ((.summary | type) == "string" and (.verdict | IN("routine", "captain", "notice")))
       and (.silent != true or .verdict == "routine");
     if endswith("\n") then split("\n")[:-1]
     else error("unterminated outcome store")
@@ -235,11 +272,11 @@ last_seq() {
     | map(fromjson)
     | . as $rows
     | if reduce range(0; length) as $i
-        (true; . and ($rows[$i] | valid and .seq == ($i + 1)))
+        (true; . and ($rows[$i] | valid and .seq == ($i + ($start // $rows[0].seq))))
       then .[-1].seq
       else error("malformed or non-sequential outcome store")
       end
-  ' "$STORE" 2>/dev/null
+  ' "$file" 2>/dev/null
 }
 
 record_seq() { # <jsonl-line>
@@ -329,6 +366,24 @@ rebuild_outcome_indexes() {
 $rows
 EOF
   publish_outcome_index_ready "$(last_seq)"
+}
+
+write_outcome_tail() { # [<bounded input file>] (append uses the store)
+  local tmp input=${1:-$STORE}
+  tmp=$(mktemp "$STATE/.branch-outcomes-tail.XXXXXX") || return 1
+  if ! { tail -n "$OUTCOME_TAIL_ROWS" "$input" | LC_ALL=C awk -v budget="$OUTCOME_TAIL_MAX_BYTES" '
+        { row[NR] = $0 }
+        END {
+          first = NR + 1
+          while (first > 1 && total + length(row[first - 1]) + 1 <= budget) {
+            first--
+            total += length(row[first]) + 1
+          }
+          for (i = first; i <= NR; i++) print row[i]
+        }' > "$tmp" && mv -f -- "$tmp" "$OUTCOME_TAIL"; }; then
+    rm -f -- "$tmp"
+    return 1
+  fi
 }
 
 print_unread() {
@@ -476,7 +531,10 @@ case "$CMD" in
     [ -n "$TASK" ] || usage
     outcome_index_path "$TASK" >/dev/null || usage
     [ -n "$SUMMARY" ] || usage
-    case "$VERDICT" in routine|captain) ;; *) usage ;; esac
+    case "$VERDICT" in routine|captain|notice) ;; *) usage ;; esac
+    if [ "$VERDICT" = notice ]; then
+      [ -e "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/pr-follow" ] && [ -n "$WAKE" ] || usage
+    fi
     case "$SILENT" in true|false) ;; *) usage ;; esac
     if [ "$SILENT" = true ] && [ "$VERDICT" != routine ]; then
       echo "error: silent outcomes must have the routine verdict" >&2
@@ -493,6 +551,20 @@ case "$CMD" in
       echo "error: refusing append because the outcome cursor is invalid or ahead of the store" >&2
       exit 1
     fi
+    if [ "$VERDICT" = notice ] && [ -s "$STORE" ]; then
+      EXISTING=$(jq -cs --arg wake "$WAKE" '[.[] | select(.verdict == "notice" and .wake == $wake)] | first // empty' "$STORE")
+      if [ -n "$EXISTING" ]; then
+        if ! printf '%s' "$EXISTING" | jq -e --arg task "$TASK" --arg summary "$SUMMARY" '.task == $task and .summary == $summary' >/dev/null; then
+          fm_lock_release "$LOCK"
+          echo 'error: conflicting notice for an existing event key' >&2
+          exit 1
+        fi
+        write_outcome_tail || { fm_lock_release "$LOCK"; exit 1; }
+        fm_lock_release "$LOCK"
+        printf '%s' "$EXISTING" | jq -r '.seq'
+        exit 0
+      fi
+    fi
     SEQ=$(( LAST_SEQ + 1 ))
     capture_status_position "$TASK"
     rm -f -- "$OUTCOME_INDEX_READY" || { fm_lock_release "$LOCK"; exit 1; }
@@ -500,6 +572,7 @@ case "$CMD" in
       "$SEQ" "$(date +%s)" "$(json_escape "$TASK")" "$(json_escape "$WAKE")" \
       "$VERDICT" "$(json_escape "$SUMMARY")" "$SILENT" "$CAPTURED_STATUS_ENDPOINT" \
       "$(json_escape "$CAPTURED_STATUS_IDENT")" >> "$STORE"
+    write_outcome_tail || echo "warning: outcome $SEQ was stored but its display tail copy could not be refreshed" >&2
     # A task with neither a live meta nor a status log is retired: the branch
     # reports the teardown it just performed, and writing the index here would
     # recreate the footprint teardown removed. The outcome itself is still
@@ -517,6 +590,30 @@ case "$CMD" in
     fi
     fm_lock_release "$LOCK"
     printf '%s\n' "$SEQ"
+    ;;
+  notices|mark-notices)
+    fm_lock_acquire_wait "$LOCK"
+    CURSOR=$NOTICE_CURSOR
+    LAST_SEQ=$(last_seq) || { fm_lock_release "$LOCK"; exit 1; }
+    CURSOR_SEQ=$(read_cursor) || { fm_lock_release "$LOCK"; exit 1; }
+    [ "$CURSOR_SEQ" -le "$LAST_SEQ" ] || { fm_lock_release "$LOCK"; exit 1; }
+    if [ "$CMD" = notices ]; then
+      [ "$#" -eq 0 ] || usage
+      [ ! -s "$STORE" ] || jq -c --argjson cursor "$CURSOR_SEQ" 'select(.verdict == "notice" and .seq > $cursor)' "$STORE"
+    else
+      if [ "$#" -ne 2 ] || [ "$1" != --through ] || ! bounded_uint "$2"; then usage; fi
+      THROUGH=$2
+      if [ "$THROUGH" -gt "$CURSOR_SEQ" ]; then
+        if [ "$THROUGH" -gt "$LAST_SEQ" ] || ! jq -e --argjson seq "$THROUGH" -s 'any(.[]; .seq == $seq and .verdict == "notice")' "$STORE" >/dev/null; then
+          fm_lock_release "$LOCK"
+          exit 1
+        fi
+        TMP=$(mktemp "$STATE/.branch-notices-cursor.XXXXXX")
+        printf '%s\n' "$THROUGH" > "$TMP"
+        mv -f -- "$TMP" "$NOTICE_CURSOR"
+      fi
+    fi
+    fm_lock_release "$LOCK"
     ;;
   unread)
     [ "$#" -eq 0 ] || usage
@@ -574,7 +671,7 @@ case "$CMD" in
     fi
     if [ -s "$STORE" ] && ! jq -c --argjson cursor "$CURSOR_SEQ" --argjson processed "$PROCESSED_SEQ" \
         --argjson now "$(date +%s)" "$RECORDED_AGO_JQ"'
-        select(.seq > $cursor or (.verdict == "captain" and .seq > $processed))
+        select(.verdict != "notice" and (.seq > $cursor or (.verdict == "captain" and .seq > $processed)))
         | . + {unread: (.seq > $cursor)}
         | if .verdict == "captain" then . + {recordedAgo: recorded_ago} else . end' "$STORE"; then
       fm_lock_release "$LOCK"
@@ -715,7 +812,7 @@ case "$CMD" in
     if [ -n "$UNREAD" ]; then
       REPLAYABLE=$(printf '%s\n' "$UNREAD" | jq -sc '
         map(.verdict) as $verdicts
-        | ($verdicts | index("captain")) as $captain
+        | ($verdicts | map(. != "routine") | index(true)) as $captain
         | .[0:($captain // length)][]
       ')
       VISIBLE=$(printf '%s\n' "$REPLAYABLE" | jq -c 'select(.silent != true)')
@@ -729,6 +826,42 @@ case "$CMD" in
         exit 1
       fi
     fi
+    fm_lock_release "$LOCK"
+    ;;
+  seed-tail)
+    [ "$#" -eq 0 ] || usage
+    fm_lock_acquire_wait "$LOCK"
+    if [ -e "$OUTCOME_TAIL" ] || [ ! -s "$STORE" ]; then
+      fm_lock_release "$LOCK"
+      exit 0
+    fi
+    WINDOW=$(mktemp "$STATE/.branch-outcomes-window.XXXXXX") || { fm_lock_release "$LOCK"; exit 1; }
+    # One extra byte distinguishes a complete first row from a partial one.
+    # Discard the first line when the store exceeds this window: it may be
+    # partial (or empty when the boundary falls exactly on a newline).
+    START=1
+    STORE_SIZE=$(_fm_status_file_size "$STORE") || { rm -f -- "$WINDOW"; fm_lock_release "$LOCK"; exit 1; }
+    if [ "$STORE_SIZE" -gt "$((OUTCOME_TAIL_MAX_BYTES + 1))" ]; then
+      START=null
+      tail -c "$((OUTCOME_TAIL_MAX_BYTES + 1))" "$STORE" | awk 'NR > 1' | tail -n "$OUTCOME_TAIL_ROWS" > "$WINDOW"
+    else
+      tail -n "$OUTCOME_TAIL_ROWS" "$STORE" > "$WINDOW"
+      # Even a short store can have more rows than the display limit.
+      [ "$(wc -l < "$STORE")" -le "$OUTCOME_TAIL_ROWS" ] || START=null
+    fi
+    if ! last_seq "$WINDOW" "$START" >/dev/null; then
+      rm -f -- "$WINDOW"
+      fm_lock_release "$LOCK"
+      echo "error: refusing to seed the display tail copy because the outcome store is malformed or non-sequential" >&2
+      exit 1
+    fi
+    if ! write_outcome_tail "$WINDOW"; then
+      rm -f -- "$WINDOW"
+      fm_lock_release "$LOCK"
+      echo "error: the display tail copy could not be seeded from the outcome store" >&2
+      exit 1
+    fi
+    rm -f -- "$WINDOW"
     fm_lock_release "$LOCK"
     ;;
   *) usage ;;

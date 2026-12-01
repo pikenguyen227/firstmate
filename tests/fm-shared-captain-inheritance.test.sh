@@ -218,7 +218,8 @@ test_jev_remote_transfer() {
   rec=$(new_jev_pair jev-remote); primary=${rec%%|*}; second=${rec#*|}
   sender="$TMP_ROOT/jev-sender"; mkdir -p "$sender"
   cp "$ROOT/bin/fm-remote-inherit-push.sh" "$ROOT/bin/fm-config-inherit-lib.sh" \
-    "$ROOT/bin/fm-secondmate-registry-lib.sh" "$ROOT/bin/fm-startup-memory-budget-lib.sh" "$sender/"
+    "$ROOT/bin/fm-secondmate-registry-lib.sh" "$ROOT/bin/fm-startup-memory-budget-lib.sh" \
+    "$ROOT/bin/fm-role-lib.sh" "$ROOT/bin/fm-secondmate-nudge-lib.sh" "$sender/"
   cat > "$sender/fm-on.sh" <<'SH'
 #!/usr/bin/env bash
 [ "${1:-}" != --stdin ] || shift
@@ -233,7 +234,7 @@ SH
   out="$TMP_ROOT/jev-remote.out"
   FM_HOME="$primary" JEV_REMOTE_HOME="$second" JEV_CODE_ROOT="$ROOT" \
     bash -x "$sender/fm-remote-inherit-push.sh" remote 1 --jev-key-only > "$out" 2>&1 \
-    || fail "remote key transfer failed"
+    || fail "remote key transfer failed: $(tail -12 "$out" | sed -E 's/TYPESAFE_API_KEY=[^ ]+/TYPESAFE_API_KEY=[redacted]/g; s/fake-secret-remote/[redacted]/g')"
   expected="$TMP_ROOT/jev-remote.expected"
   printf 'LOCAL=keep\nTYPESAFE_API_KEY=fake-secret-remote\n' > "$expected"
   cmp -s "$expected" "$second/.env" || fail "remote transfer included other source secrets or lost destination lines"
@@ -250,7 +251,9 @@ SH
     fail "remote key receiver accepted a whole environment"
   fi
   [ "$before" = "$(fm_inherit_sha256 "$second/.env")" ] || fail "invalid remote payload changed destination"
-  printf '#!/usr/bin/env bash\nprintf "error: path is not inherited material: .env/TYPESAFE_API_KEY\\n" >&2\nexit 1\n' > "$sender/fm-on.sh"
+  # The fake remote script needs the literal positional parameter expansion.
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\n[ "${3:-}" != generation ] || exit 2\nprintf "error: path is not inherited material: .env/TYPESAFE_API_KEY\\n" >&2\nexit 1\n' > "$sender/fm-on.sh"
   printf 'TYPESAFE_API_KEY=fake-secret-remote\n' > "$primary/.env"
   FM_HOME="$primary" bash "$sender/fm-remote-inherit-push.sh" remote 4 --jev-key-only >> "$out" 2>&1 \
     || fail "an older remote key receiver must warn without failing the push"
@@ -588,7 +591,13 @@ make_fake_spawn_toolchain() {
 #!/usr/bin/env bash
 exit 0
 SH
-  chmod +x "$fakebin/tmux"
+  # Shadows any real herdr on BASE_PATH and records every call it receives.
+  cat > "$fakebin/herdr" <<SH
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >> "$dir/herdr-calls"
+exit 1
+SH
+  chmod +x "$fakebin/tmux" "$fakebin/herdr"
   printf '%s\n' "$fakebin"
 }
 
@@ -596,7 +605,7 @@ SH
 add_bootstrap_compatible_tools() {
   local fakebin=$1
   fm_fake_exit0 "$fakebin" node chrome-devtools-axi gh treehouse
-  fm_fake_version_tool "$fakebin" lavish-axi FM_FAKE_LAVISH_AXI_VERSION 0.1.77
+  fm_fake_version_tool "$fakebin" lavish-axi FM_FAKE_LAVISH_AXI_VERSION 0.1.80
   cat > "$fakebin/gh-axi" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then
@@ -676,17 +685,19 @@ EOF
   write_shared "$data_override/captain-shared.md" "shared from override"
   fakebin=$(make_fake_spawn_toolchain "$w")
 
-  PATH="$fakebin:$BASE_PATH" TMUX='' \
+  # HERDR_ENV=1 is what a run from inside a Herdr pane inherits.
+  PATH="$fakebin:$BASE_PATH" TMUX='' HERDR_ENV=1 \
     FM_ROOT_OVERRIDE="$root" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$data_override" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
     FM_SPAWN_NO_GUARD=1 \
-    "$ROOT/bin/fm-spawn.sh" sm "$sm" codex --secondmate >/dev/null 2>&1 || true
+    "$ROOT/bin/fm-spawn.sh" sm "$sm" codex --backend tmux --secondmate >/dev/null 2>&1 || true
 
   cmp -s "$data_override/captain-shared.md" "$sm/data/captain-shared.md" \
     || fail "spawn convergence point did not copy shared captain preferences from FM_DATA_OVERRIDE"
+  cmp -s "$home/.env" "$sm/.env" || fail "spawn convergence point did not inherit Jev key"
   assert_shared_readonly "$sm/data/captain-shared.md"
-  cmp -s "$home/.env" "$sm/.env" || fail "convergence point did not inherit Jev key"
+  assert_absent "$w/herdr-calls" "spawn convergence point called herdr: $(cat "$w/herdr-calls" 2>/dev/null)"
   pass "spawn convergence point propagates data/captain-shared.md from FM_DATA_OVERRIDE"
 }
 
