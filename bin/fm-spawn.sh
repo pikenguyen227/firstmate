@@ -7560,7 +7560,7 @@ fi
 # only the cost of reading a few bytes of entropy.
 #
 # The session-start path owns input resolution. Spawn consumes only the frozen
-# home-session state and reuses it for the carrier and Secondmate launch prefix.
+# home-session state and reuses it for the carrier and Secondmate home export.
 #
 # A remote secondmate launch is the one case where this process is not the home
 # that owns the task's identity: the parent home resolved and will record the
@@ -8183,7 +8183,7 @@ if [ "$BACKEND" = t3code ]; then
     T3CODE_ENV+=("TRACEPARENT=$SPAWN_TRACEPARENT")
   fi
   if [ "$KIND" = secondmate ]; then
-    # The secondmate launch prefix above, value for value, plus the supervisor
+    # The secondmate home export above, value for value, plus the supervisor
     # identity its own away daemon cannot discover from inside a T3 thread.
     T3CODE_ENV+=(FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= \
       "FM_PUBLIC_FOLLOWUP_PRIMARY_HOME=$FM_HOME" "FM_HOME=$PROJ_ABS" "FM_TRACE_CONTEXT=$SPAWN_TRACE_EFFECTIVE" \
