@@ -21,7 +21,7 @@ id=opencode-worker-live
 fm_test_spawn_home "$home" opencode
 fm_git_worktree "$lab/project" "$worker" fm-opencode-worker-live
 fm_test_spawn_brief "$home" "$id"
-fakebin=$(make_spawn_fakebin "$lab/fake" opencode)
+fakebin=$(make_spawn_fakebin "$lab/fake")
 out=$(FM_FAKE_LAUNCH_LOG="$lab/launch.sh" fm_test_run_spawn "$home" "$worker" "$fakebin" "$id" "$lab/project" \
   --mode no-mistakes --yolo off --model openai/local-test --effort high) \
   || fail "OpenCode worker spawn failed: $out"
@@ -165,7 +165,7 @@ try:
     wait_for(lambda: "state=busy source=opencode-plugin event=session-execution-started" in state.read_text(), "busy")
     if turn_end.exists():
         raise RuntimeError("turn-end marker appeared before the real execution settled")
-    wait_for(lambda: "state=idle source=opencode-plugin event=session.execution.succeeded" in state.read_text() and turn_end.exists(), "idle and turn-ended")
+    wait_for(lambda: "state=idle source=opencode-plugin event=session-execution-succeeded" in state.read_text() and turn_end.exists(), "idle and turn-ended")
     if not requests:
         raise RuntimeError("the local model received no request")
     first = requests[0]
