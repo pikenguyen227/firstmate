@@ -23,6 +23,10 @@
 # outcome and timestamp; it never acknowledges or alters the wake queue.
 # The arm remains the owner of watcher identity, recovery generations and
 # successor following. Quiet polls never return to the model.
+# While state/.afk exists the away or quiet daemon owns the watcher, so the
+# park holds no arm and instead waits on the daemon's escalation outbox
+# (bin/fm-escalation-outbox-lib.sh), delivering each digest through the same
+# native queue.
 #
 # Async hooks do not themselves wake Codex. A bounded native queue submission
 # does; delivery failure latches this session to foreground fallback and stays
@@ -57,6 +61,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
 # shellcheck source=bin/fm-supervision-engine-lib.sh
 . "$SCRIPT_DIR/fm-supervision-engine-lib.sh"
+# shellcheck source=bin/fm-escalation-outbox-lib.sh
+. "$SCRIPT_DIR/fm-escalation-outbox-lib.sh"
 
 MODE=${1:-stop}
 SESSION_FILE="$STATE/.codex-park-session"
@@ -171,12 +177,41 @@ deliver() {
   return "$rc"
 }
 
+# Away or quiet mode: wait on the daemon's outbox and hand each claimed digest
+# to the session. Returns once the mode ends; a digest is committed only after
+# the queue accepted it, and cleanup puts an undelivered claim back.
+park_outbox() {
+  local poll=${FM_OUTBOX_PARK_POLL:-2} late=${FM_MAX_DEFER_SECS:-300} digest
+  case "$poll" in ''|*[!0-9.]*) poll=2 ;; esac
+  case "$late" in ''|*[!0-9]*) late=300 ;; esac
+  record waiting || exit 1
+  while [ -e "$STATE/.afk" ]; do
+    if ! fm_session_lock_owned_by_self "$STATE" || ! registered; then
+      record idle
+      exit 0
+    fi
+    if fm_outbox_claim "$STATE"; then
+      digest=$(fm_outbox_render_claimed "$late")
+      record delivering || exit 1
+      if deliver "$digest
+This digest comes from the away or quiet daemon, not the captain. Handle it under the active away or quiet rules, then end the turn; the next Stop waits on the daemon again. Do not run a foreground checkpoint."; then
+        fm_outbox_commit "$STATE"
+        record delivered
+        exit 0
+      fi
+      record delivery-failed; fallback; exit 1
+    fi
+    sleep "$poll"
+  done
+}
+
 # shellcheck disable=SC2329 # EXIT trap owns cleanup.
 cleanup() {
   if [ -n "$CHILD" ]; then
     kill -TERM "$CHILD" 2>/dev/null || true
     wait "$CHILD" 2>/dev/null || true
   fi
+  [ -z "$FM_OUTBOX_CLAIMED" ] || fm_outbox_release "$STATE"
   [ -z "$OUT" ] || rm -f "$OUT"
   [ "$OWNED" -eq 0 ] || fm_lock_release "$CLAIM"
 }
@@ -239,7 +274,7 @@ if [ "$MODE" = --guard ]; then
 fi
 
 [ -n "$SESSION" ] && capable || exit 0
-[ ! -e "$STATE/.afk" ] && fm_supervision_needed "$STATE" || exit 0
+[ -e "$STATE/.afk" ] || fm_supervision_needed "$STATE" || exit 0
 if ! fm_lock_try_acquire "$CLAIM"; then
   # A park delivering this session's wake holds the claim until its EXIT
   # cleanup; the woken turn's Stop can arrive before the queue call returns.
@@ -277,7 +312,7 @@ OUT=$(mktemp "$STATE/.codex-park-output.XXXXXX") || exit 1
 attempt=0
 while [ "$attempt" -lt 2 ]; do
   registered && fm_session_lock_owned_by_self "$STATE" || exit 0
-  if [ -e "$STATE/.afk" ]; then record idle; exit 0; fi
+  [ ! -e "$STATE/.afk" ] || park_outbox
   fm_supervision_needed "$STATE" || settle_idle
   arm=("$SCRIPT_DIR/fm-watch-arm.sh")
   if fm_supervision_host_enabled "$CONFIG" codex; then
@@ -291,14 +326,20 @@ while [ "$attempt" -lt 2 ]; do
   CHILD=$!
   record waiting || exit 1
   while fm_pid_alive "$CHILD"; do
-    if [ -e "$STATE/.afk" ] || ! fm_session_lock_owned_by_self "$STATE" \
-      || ! registered; then
+    if ! fm_session_lock_owned_by_self "$STATE" || ! registered; then
       record idle
       exit 0
     fi
+    [ ! -e "$STATE/.afk" ] || break
     fm_supervision_needed "$STATE" || settle_idle
     sleep 1
   done
+  if fm_pid_alive "$CHILD"; then
+    kill -TERM "$CHILD" 2>/dev/null || true
+    wait "$CHILD" 2>/dev/null || true
+    CHILD=
+    continue
+  fi
   wait "$CHILD"; rc=$?
   CHILD=
   if [ "$rc" -eq 0 ] && grep -Eq '^(signal:|stale:|check:|heartbeat($|:)|supervision-host:)' "$OUT"; then

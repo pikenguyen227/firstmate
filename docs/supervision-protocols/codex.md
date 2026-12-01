@@ -18,6 +18,8 @@ When this session owns supervision:
    One failed arm is retried automatically; a repeated failure or failed queue delivery selects the existing foreground checkpoint protocol for the rest of this session.
    The synchronous turn-end guard reports a missing owner or failed delivery, including on the next turn after the parked process dies.
 6. Away and quiet daemons retain supervision while `state/.afk` exists.
+   The hook then holds no watcher arm and waits on the daemon's outbox instead, delivering each `Supervisor escalate` digest through the same native thread queue.
+   Handle a digest under the active away or quiet rules and end the turn; do not run a foreground checkpoint.
    On a supervision-host home, the same hook parks on that host and preserves its existing posture and wake-routing decisions.
 
 The hook never consumes or acknowledges a durable wake record.

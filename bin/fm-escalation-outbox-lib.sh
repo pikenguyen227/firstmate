@@ -19,7 +19,9 @@
 #               turn alike.
 #   checkpoint  Codex: the foreground checkpoint (bin/fm-watch-checkpoint.sh)
 #               parks on the outbox for its bound while state/.afk exists and
-#               returns the digest as its output.
+#               returns the digest as its output. A stop-park session
+#               (bin/fm-codex-stop-park.sh) runs no checkpoint; its Stop hook
+#               waits on the outbox and delivers through the native queue.
 #   pane        every other primary keeps the daemon's pane injection.
 #
 # Layout: state/.subsuper-outbox/<epoch>.<pid>.<n>.msg, one published digest

@@ -89,7 +89,10 @@ mkdir -p "$CODE/bin"
 git init -q "$CODE"
 git -C "$CODE" commit -q --allow-empty -m init
 : > "$CODE/AGENTS.md"
-cp "$ROOT/bin/fm-codex-stop-park.sh" "$ROOT/bin/fm-harness.sh" "$ROOT"/bin/*-lib.sh "$CODE/bin/"
+cp "$ROOT/bin/fm-codex-stop-park.sh" "$ROOT/bin/fm-harness.sh" "$ROOT"/bin/*-lib.sh \
+  "$ROOT/bin/fm-supervision-instructions.sh" "$CODE/bin/"
+mkdir -p "$CODE/docs"
+cp -R "$ROOT/docs/supervision-protocols" "$CODE/docs/"
 PARK="$CODE/bin/fm-codex-stop-park.sh"
 
 # The arm fixture reads its behavior from the home: `wake` reports a signal at
@@ -546,6 +549,161 @@ test_host_quiet_boundary_retains_the_watcher() {
   pass "the model-free Codex host keeps one watcher across quiet boundaries with no model output and warm-compacts on the restarted clock"
 }
 
+# Away and quiet mode. The daemon publishes each escalation digest to
+# state/.subsuper-outbox, one <name>.msg per digest, and a consumer claims,
+# delivers, then deletes it (bin/fm-escalation-outbox-lib.sh owns that
+# contract). PUBLISH is the driver line that publishes one as the daemon does;
+# WAIT_PARKED waits for the park to record that it is waiting.
+DIGEST='Supervisor escalate (1 event(s)): fixture-task.status: needs-decision merge PR 7'
+PUBLISH='(. "$(dirname "$PARK")/fm-escalation-outbox-lib.sh"
+  fm_outbox_publish "$FM_HOME/state" "'"$DIGEST"'") || echo "publish failed"
+'
+WAIT_PARKED='i=0
+until [ "$(jq -r ".outcome // empty" "$FM_HOME/state/.codex-park.json" 2>/dev/null)" = waiting ]; do
+  i=$((i + 1)); [ "$i" -lt 200 ] || { echo "park never waited"; break; }
+  sleep 0.05
+done
+'
+WAIT_STOP='i=0
+while kill -0 "$park" 2>/dev/null && [ "$i" -lt 200 ]; do sleep 0.1; i=$((i + 1)); done
+kill -0 "$park" 2>/dev/null && { echo "park still running"; kill "$park"; }
+wait "$park"; echo "stop=$?"
+'
+
+outbox_count() {  # <home> <glob>: digests in the outbox matching the glob
+  find "$1/state/.subsuper-outbox" -type f -name "$2" 2>/dev/null | wc -l | tr -d '[:space:]'
+}
+
+test_away_park_delivers_a_published_digest() {
+  local home out
+  home=$(make_home away-digest opted-in)
+  printf 'away\n' > "$home/state/.afk"
+  out=$(under_codex "$home" "$REGISTER$PUBLISH"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    '"$WAIT_STOP" FM_OUTBOX_PARK_POLL=0.1 2>&1)
+  assert_not_contains "$out" "publish failed" "fixture: $out"
+  assert_not_contains "$out" "park still running" "the park must deliver the waiting digest: $out"
+  assert_contains "$out" "stop=0" "a delivered digest must exit cleanly: $out"
+  assert_equals 1 "$(queue_count "$home")" "exactly one native queue delivery must carry the digest"
+  assert_contains "$(cat "$home/queue.log")" "queue --thread $SESSION_ID --message $DIGEST" \
+    "the daemon's digest must reach this session's thread"
+  assert_equals 0 "$(outbox_count "$home" '*.msg*')" \
+    "a delivered digest must leave the outbox, where the daemon's last-resort pane attempt would still find it"
+  assert_equals 0 "$(arm_count "$home")" "the park must arm no watcher while the daemon owns it"
+  assert_equals delivered "$(outcome "$home")" "the park must record the delivered digest"
+  assert_absent "$home/state/.codex-park-fallback" "a delivered digest must not latch fallback"
+  assert_absent "$home/state/.codex-park.lock" "the park must release its claim on exit"
+  pass "an away park claims the daemon's published digest and delivers it through the native queue"
+}
+
+test_park_moves_to_the_outbox_when_away_mode_begins() {
+  local home out
+  home=$(make_home away-begins opted-in)
+  printf 'park\n' > "$home/arm-mode"
+  : > "$home/arm-hold"
+  out=$(under_codex "$home" "$REGISTER"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    i=0
+    until [ -s "$FM_HOME/arm-ran" ]; do
+      i=$((i + 1)); [ "$i" -lt 200 ] || { echo "park never armed"; break; }
+      sleep 0.05
+    done
+    arm=$(sed -n "s/^pid=\([0-9]*\).*/\1/p" "$FM_HOME/arm-ran")
+    printf "away\n" > "$FM_HOME/state/.afk"
+    i=0
+    while kill -0 "$arm" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    kill -0 "$arm" 2>/dev/null && echo "arm still running"
+    kill -0 "$park" 2>/dev/null || echo "park exited"
+    '"$PUBLISH$WAIT_STOP"'
+    rm -f "$FM_HOME/arm-hold"
+  ' FM_OUTBOX_PARK_POLL=0.1 2>&1)
+  assert_not_contains "$out" "park never armed" "fixture: $out"
+  assert_not_contains "$out" "publish failed" "fixture: $out"
+  assert_not_contains "$out" "arm still running" "the park must stop its watcher arm once the daemon owns the watcher: $out"
+  assert_not_contains "$out" "park exited" "the park must keep its claim and wait on the outbox, not go idle: $out"
+  assert_not_contains "$out" "park still running" "the park must deliver the digest published after away mode began: $out"
+  assert_contains "$out" "stop=0" "a delivered digest must exit cleanly: $out"
+  assert_equals 1 "$(arm_count "$home")" "no second arm may start while away"
+  assert_equals 1 "$(queue_count "$home")" "only the digest may be delivered; the stopped arm reports no wake"
+  assert_contains "$(cat "$home/queue.log")" "queue --thread $SESSION_ID --message $DIGEST" \
+    "the daemon's digest must reach this session's thread"
+  assert_equals 0 "$(outbox_count "$home" '*.msg*')" "a delivered digest must leave the outbox"
+  pass "a park holding an arm when away mode begins stops the arm and delivers from the outbox"
+}
+
+test_away_park_rearms_when_away_mode_ends() {
+  local home out
+  home=$(make_home away-ends opted-in)
+  printf 'wake\n' > "$home/arm-mode"
+  printf 'away\n' > "$home/state/.afk"
+  out=$(under_codex "$home" "$REGISTER"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    '"$WAIT_PARKED"'
+    [ -e "$FM_HOME/arm-ran" ] && echo "armed while away"
+    rm -f "$FM_HOME/state/.afk"
+    '"$WAIT_STOP" FM_OUTBOX_PARK_POLL=0.1 2>&1)
+  assert_not_contains "$out" "park never waited" "an away park with nothing to deliver must keep waiting: $out"
+  assert_not_contains "$out" "armed while away" "the park must arm no watcher while the daemon owns it: $out"
+  assert_not_contains "$out" "park still running" "the park must resume once away mode ends: $out"
+  assert_contains "$out" "stop=0" "the resumed park must deliver its wake cleanly: $out"
+  assert_equals 1 "$(arm_count "$home")" "the park must arm the watcher once away mode ends"
+  assert_contains "$(cat "$home/queue.log")" "queue --thread $SESSION_ID --message Firstmate watcher wake: signal: fixture-task finished" \
+    "the resumed arm's wake must reach this session's thread"
+  pass "an away park with nothing to deliver resumes the watcher arm when away mode ends"
+}
+
+# The operating instructions a session receives while away name the path that
+# delivers the daemon's digests to it: the Stop hook for a parked session, the
+# foreground checkpoint for every other Codex session.
+test_away_instructions_name_the_delivering_path() {
+  local home out parked plain
+  home=$(make_home away-instructions opted-in)
+  out=$(under_codex "$home" "$REGISTER"'
+    "$(dirname "$PARK")/fm-supervision-instructions.sh" --harness codex --afk 1 > "$FM_HOME/parked.out"
+    echo "parked=$?"
+    rm -f "$FM_HOME/config/codex-stop-park"
+    "$(dirname "$PARK")/fm-supervision-instructions.sh" --harness codex --afk 1 > "$FM_HOME/plain.out"
+    echo "plain=$?"
+  ' 2>&1)
+  assert_contains "$out" "parked=0" "the parked session's instructions must render: $out"
+  assert_contains "$out" "plain=0" "the checkpoint session's instructions must render: $out"
+  parked=$(cat "$home/parked.out")
+  plain=$(cat "$home/plain.out")
+  assert_contains "$parked" "Mode: Codex asynchronous Stop-hook-owned supervision." \
+    "fixture: the opted-in session must be given the parked protocol"
+  assert_contains "$parked" "the Stop hook (bin/fm-codex-stop-park.sh) delivers them" \
+    "a parked session must be told its Stop hook delivers the daemon digests"
+  assert_not_contains "$parked" "keep the foreground checkpoint loop running" \
+    "a parked session must not be told to run the checkpoint its protocol forbids"
+  assert_contains "$plain" "Mode: Codex foreground checkpoint." \
+    "fixture: a session without the opt-in must be given the checkpoint protocol"
+  assert_contains "$plain" "keep the foreground checkpoint loop running" \
+    "a checkpoint session must keep the loop that delivers the daemon digests"
+  pass "away instructions name the Stop hook for a parked session and the checkpoint for every other"
+}
+
+test_away_park_keeps_an_undelivered_digest() {
+  local home out
+  home=$(make_home away-queue-failure opted-in)
+  printf 'away\n' > "$home/state/.afk"
+  out=$(under_codex "$home" "$REGISTER$PUBLISH"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    '"$WAIT_STOP" FM_OUTBOX_PARK_POLL=0.1 FM_FAKE_CODEX_QUEUE_RC=1 2>&1)
+  assert_not_contains "$out" "publish failed" "fixture: $out"
+  assert_contains "$out" "stop=1" "a failed digest delivery must fail the park: $out"
+  assert_equals delivery-failed "$(outcome "$home")" "the park must record the failed delivery"
+  assert_equals "$SESSION_ID" "$(cat "$home/state/.codex-park-fallback" 2>/dev/null)" \
+    "a failed digest delivery must latch this session to the foreground checkpoint"
+  assert_equals 1 "$(outbox_count "$home" '*.msg')" \
+    "a digest the queue refused must go back to the outbox for the checkpoint to deliver"
+  assert_equals 0 "$(outbox_count "$home" '*.claimed.*')" "the failed park must not keep the digest claimed"
+  pass "a digest the native queue refuses stays in the outbox and latches the foreground checkpoint"
+}
+
 test_unconfigured_home_keeps_the_foreground_checkpoint
 test_version_gate_selects_supported_numeric_releases
 test_single_flight_claim_admits_one_park
@@ -557,5 +715,10 @@ test_settle_idle_delivers_a_queued_result_once
 test_settle_idle_failed_delivery_latches_fallback
 test_settle_idle_with_an_empty_queue_records_idle
 test_repeated_arm_failure_latches_fallback
+test_away_park_delivers_a_published_digest
+test_park_moves_to_the_outbox_when_away_mode_begins
+test_away_park_rearms_when_away_mode_ends
+test_away_park_keeps_an_undelivered_digest
+test_away_instructions_name_the_delivering_path
 test_watcher_exits_when_its_park_owner_is_gone
 test_host_quiet_boundary_retains_the_watcher

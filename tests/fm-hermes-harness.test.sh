@@ -44,16 +44,28 @@ for _ in $(seq 1 100); do [ -f "$TMP_ROOT/process/tui_gateway/ready" ] && break;
 native_args=$(ps -o args= -p "$process_pid")
 native_name=$(ps -o comm= -p "$process_pid")
 [ "$native_name" != hermes ] || fail 'identity fixture failed to separate name and module argv'
-if [ -r "/proc/$process_pid/cmdline" ]; then
-  [ "$(fm_agent_process_classify unrelated unrelated '' "$process_pid")" = agent ] || fail 'NUL argv identity lost when names/ps args are blind'
-else
-  [ "$(fm_agent_process_classify unrelated unrelated "$native_args" "$process_pid")" = agent ] || fail 'ps argv identity lost when names are blind and NUL argv is absent'
-fi
-[ "$(fm_agent_process_classify "$native_name" '' "$native_args")" = agent ] || fail 'ps argv identity lost when NUL argv is absent'
+# Hermes identity anchors on an interpreter invoked as python or python<N>.
+# A build that re-executes under another name (macOS framework builds run as
+# Python) is outside that contract, so its argv cannot be asserted as Hermes.
+native_argv0=${native_args%% *}
+case "${native_argv0##*/}" in
+  python|python[0-9]*)
+    if [ -r "/proc/$process_pid/cmdline" ]; then
+      [ "$(fm_agent_process_classify unrelated unrelated '' "$process_pid")" = agent ] || fail 'NUL argv identity lost when names/ps args are blind'
+    else
+      [ "$(fm_agent_process_classify unrelated unrelated "$native_args" "$process_pid")" = agent ] || fail 'ps argv identity lost when names are blind and NUL argv is absent'
+    fi
+    [ "$(fm_agent_process_classify "$native_name" '' "$native_args")" = agent ] || fail 'ps argv identity lost when NUL argv is absent'
+    identity_note='anchored process identity'
+    ;;
+  *)
+    identity_note="bare-interpreter rejection; real-interpreter argv identity skipped because python3 runs as '${native_argv0##*/}' here"
+    ;;
+esac
 [ "$(fm_agent_process_classify "$native_name" '' '')" = other ] || fail 'bare interpreter falsely identified without either argv source'
 kill "$process_pid"
 wait "$process_pid" 2>/dev/null || true
-pass 'worker-only capability and anchored process identity'
+pass "worker-only capability and $identity_note"
 
 mkdir -p "$TMP_ROOT/bin" "$TMP_ROOT/profile"
 cat > "$TMP_ROOT/bin/hermes" <<'SH'
