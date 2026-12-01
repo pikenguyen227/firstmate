@@ -26,13 +26,19 @@
 # While state/.afk exists the away or quiet daemon owns the watcher, so the
 # park holds no arm and instead waits on the daemon's escalation outbox
 # (bin/fm-escalation-outbox-lib.sh), delivering each digest through the same
-# native queue.
+# native queue. A digest, and every other message queued while state/.afk
+# exists, travels as the record-backed doorbell bin/fm-operational-input.sh
+# owns, so the session verifies it instead of trusting its wording.
 #
 # Async hooks do not themselves wake Codex. A bounded native queue submission
 # does; delivery failure latches this session to foreground fallback and stays
-# visible to the next synchronous Stop guard. When supervision stops being needed
-# with a final result still queued, that result is delivered the same way before
-# the park exits. One arm failure is reported and
+# visible to the next synchronous Stop guard. A refused digest goes back to the
+# outbox and is retried once before that latch. The guard reports a missing
+# owner or a latched fallback while supervision is needed or state/.afk exists;
+# in away or quiet mode a live park proves only that the outbox is claimed, so
+# the turn-end guard still judges the daemon. When supervision stops being
+# needed with a final result still queued, that result is delivered the same
+# way before the park exits. One arm failure is reported and
 # retried; a second consecutive failure also latches fallback. A dead park is
 # reported when the next Stop replaces its stale claim. Signals terminate only
 # the tracked arm child; fm_exec_timed also reaps it after owner death on Perl
@@ -63,6 +69,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-supervision-engine-lib.sh"
 # shellcheck source=bin/fm-escalation-outbox-lib.sh
 . "$SCRIPT_DIR/fm-escalation-outbox-lib.sh"
+# shellcheck source=bin/fm-operational-input.sh
+. "$SCRIPT_DIR/fm-operational-input.sh"
 
 MODE=${1:-stop}
 SESSION_FILE="$STATE/.codex-park-session"
@@ -153,6 +161,8 @@ record() {
 
 fallback() { printf '%s\n' "$SESSION" > "$FALLBACK"; }
 
+park_wanted() { [ -e "$STATE/.afk" ] || fm_supervision_needed "$STATE"; }
+
 # The home no longer needs a watcher. A final result queued as the last source
 # finished (for example an exhausted-quota alert) still needs its model turn.
 settle_idle() {
@@ -168,9 +178,13 @@ settle_idle() {
   exit 0
 }
 
-deliver() {
-  local message=$1
+deliver() {  # <message> [operational kind]
+  local message=$1 kind=${2:-}
   fm_session_lock_owned_by_self "$STATE" && registered || return 1
+  [ -n "$kind" ] || [ ! -e "$STATE/.afk" ] || kind=watcher
+  if [ -n "$kind" ]; then
+    fm_operational_record_write "$STATE" "$kind" "$message" message || return 1
+  fi
   fm_run_timed "$DELIVERY_TIMEOUT" "$CODEX_COMMAND" queue --thread "$SESSION" --message "$message" > "$STATE/.codex-park-delivery.tmp.$$" 2>&1
   local rc=$?
   rm -f "$STATE/.codex-park-delivery.tmp.$$"
@@ -179,9 +193,10 @@ deliver() {
 
 # Away or quiet mode: wait on the daemon's outbox and hand each claimed digest
 # to the session. Returns once the mode ends; a digest is committed only after
-# the queue accepted it, and cleanup puts an undelivered claim back.
+# the queue accepted it. A refused digest goes back to the outbox for one
+# retry; a second consecutive refusal latches fallback.
 park_outbox() {
-  local poll=${FM_OUTBOX_PARK_POLL:-2} late=${FM_MAX_DEFER_SECS:-300} digest
+  local poll=${FM_OUTBOX_PARK_POLL:-2} late=${FM_MAX_DEFER_SECS:-300} digest refused=0
   case "$poll" in ''|*[!0-9.]*) poll=2 ;; esac
   case "$late" in ''|*[!0-9]*) late=300 ;; esac
   record waiting || exit 1
@@ -194,12 +209,15 @@ park_outbox() {
       digest=$(fm_outbox_render_claimed "$late")
       record delivering || exit 1
       if deliver "$digest
-This digest comes from the away or quiet daemon, not the captain. Handle it under the active away or quiet rules, then end the turn; the next Stop waits on the daemon again. Do not run a foreground checkpoint."; then
+This digest comes from the away or quiet daemon, not the captain. Handle it under the active away or quiet rules, then end the turn; the next Stop waits on the daemon again. Do not run a foreground checkpoint." away-supervisor; then
         fm_outbox_commit "$STATE"
         record delivered
         exit 0
       fi
-      record delivery-failed; fallback; exit 1
+      fm_outbox_release "$STATE"
+      record delivery-failed
+      refused=$((refused + 1))
+      [ "$refused" -lt 2 ] || { fallback; exit 1; }
     fi
     sleep "$poll"
   done
@@ -246,35 +264,43 @@ if [ "$MODE" = --session-start ]; then
   exit "$rc"
 fi
 
+turnend_guard() {
+  printf '%s' "$PAYLOAD" | "$SCRIPT_DIR/fm-turnend-guard.sh"
+  exit $?
+}
+
+park_proven() {
+  [ ! -e "$STATE/.afk" ] || turnend_guard
+  exit 0
+}
+
 if [ "$MODE" = --guard ]; then
-  if [ -n "$SESSION" ] && capable && [ ! -e "$STATE/.afk" ] \
-    && fm_supervision_needed "$STATE"; then
+  if [ -n "$SESSION" ] && capable && park_wanted; then
     # Startup grace for the async hook to publish its claim: 50 x 0.2s, about 10s.
     # That is 5x the earlier ~2s grace, under which retained native lab sessions
     # recorded no fallback latch; an observation bound, not a measured
     # hook-start to claim-publication latency.
     for _ in $(seq 50); do
-      park_alive && exit 0
+      park_alive && park_proven
       # A queued wake owns the immediate handoff to the next model turn.
       if jq -e --arg session "$SESSION" --argjson now "$(date +%s)" \
         '.session == $session and .outcome == "delivered" and ($now - .at) < 5' \
-        "$RECORD" >/dev/null 2>&1; then exit 0; fi
+        "$RECORD" >/dev/null 2>&1; then park_proven; fi
       sleep 0.2
     done
     fallback
     echo 'Codex watcher park failed to establish a live owner. Use the bounded foreground checkpoint protocol for this session; inspect state/.codex-park.json.' >&2
     printf '%s' "$PAYLOAD" | jq -e '.stop_hook_active == true' >/dev/null 2>&1 || exit 2
   elif [ -n "$SESSION" ] && [ "$(cat "$FALLBACK" 2>/dev/null)" = "$SESSION" ] \
-    && [ ! -e "$STATE/.afk" ] && fm_supervision_needed "$STATE"; then
+    && park_wanted; then
     echo 'Codex watcher park is in foreground fallback after a failure; inspect state/.codex-park.json and resume bounded foreground checkpoints.' >&2
     printf '%s' "$PAYLOAD" | jq -e '.stop_hook_active == true' >/dev/null 2>&1 || exit 2
   fi
-  printf '%s' "$PAYLOAD" | "$SCRIPT_DIR/fm-turnend-guard.sh"
-  exit $?
+  turnend_guard
 fi
 
 [ -n "$SESSION" ] && capable || exit 0
-[ -e "$STATE/.afk" ] || fm_supervision_needed "$STATE" || exit 0
+park_wanted || exit 0
 if ! fm_lock_try_acquire "$CLAIM"; then
   # A park delivering this session's wake holds the claim until its EXIT
   # cleanup; the woken turn's Stop can arrive before the queue call returns.

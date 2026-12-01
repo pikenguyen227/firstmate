@@ -9,7 +9,9 @@
 # ancestry walk, session-lock ownership check, and version gate all run. It
 # forks bash on the impl script written below, which answers `--version`
 # with FM_FAKE_CODEX_VERSION, records `queue` deliveries in the home's
-# queue.log (exiting FM_FAKE_CODEX_QUEUE_RC), and otherwise runs bash. A plain
+# queue.log (exiting FM_FAKE_CODEX_QUEUE_RC) after refusing as many calls as
+# the home's queue-refusals names into queue-refused.log, and otherwise runs
+# bash. A plain
 # script or bash symlink cannot stand in: the version gate reads the running
 # ancestor's own executable (/proc/<pid>/exe on Linux), which must be a
 # `codex`-named binary that also answers `--version`.
@@ -50,6 +52,12 @@ case "${1:-}" in
     exit "${FM_FAKE_CODEX_VERSION_RC:-0}"
     ;;
   queue)
+    refusals=$(cat "$FM_HOME/queue-refusals" 2>/dev/null || echo 0)
+    if [ "$refusals" -gt 0 ]; then
+      echo $((refusals - 1)) > "$FM_HOME/queue-refusals"
+      printf '%s\n' "$*" >> "$FM_HOME/queue-refused.log"
+      exit 1
+    fi
     printf '%s\n' "$*" >> "$FM_HOME/queue.log"
     exit "${FM_FAKE_CODEX_QUEUE_RC:-0}"
     ;;
@@ -90,7 +98,8 @@ git init -q "$CODE"
 git -C "$CODE" commit -q --allow-empty -m init
 : > "$CODE/AGENTS.md"
 cp "$ROOT/bin/fm-codex-stop-park.sh" "$ROOT/bin/fm-harness.sh" "$ROOT"/bin/*-lib.sh \
-  "$ROOT/bin/fm-supervision-instructions.sh" "$CODE/bin/"
+  "$ROOT/bin/fm-supervision-instructions.sh" "$ROOT/bin/fm-operational-input.sh" \
+  "$ROOT/bin/fm-watch-checkpoint.sh" "$CODE/bin/"
 mkdir -p "$CODE/docs"
 cp -R "$ROOT/docs/supervision-protocols" "$CODE/docs/"
 PARK="$CODE/bin/fm-codex-stop-park.sh"
@@ -574,6 +583,30 @@ outbox_count() {  # <home> <glob>: digests in the outbox matching the glob
   find "$1/state/.subsuper-outbox" -type f -name "$2" 2>/dev/null | wc -l | tr -d '[:space:]'
 }
 
+# What a session reads from the park's <n>th accepted queue message by the
+# documented route: the message must be exactly a record-backed operational
+# doorbell (docs/supervision-protocols/codex.md step 6), and
+# `bin/fm-operational-input.sh open` on the path it names prints the record.
+# Prints "<kind>" then the body; fails when the message is anything else.
+queued_record() {  # <home> [n]
+  local home=$1 message path
+  message=$(sed -n "${2:-1}p" "$home/queue.log" 2>/dev/null)
+  message=${message#"queue --thread $SESSION_ID --message "}
+  printf '%s' "$message" | FM_HOME="$home" "$CODE/bin/fm-operational-input.sh" doorbell-kind || return 1
+  path=${message#*"read '"}
+  FM_HOME="$home" "$CODE/bin/fm-operational-input.sh" open "${path%%"'"*}"
+}
+
+assert_queued_digest() {  # <home> <message>
+  local record
+  record=$(queued_record "$1") \
+    || fail "$2: the queued message is not a doorbell this home's record backs: $(cat "$1/queue.log" 2>/dev/null)"
+  assert_equals away-supervisor "$(printf '%s\n' "$record" | sed -n 1p)" "$2: the record must carry the daemon's kind"
+  assert_contains "$record" "$DIGEST" "$2"
+  assert_not_contains "$(cat "$1/queue.log")" "Supervisor escalate" \
+    "$2: the digest must not travel as bare queue text the session could only trust by its wording"
+}
+
 test_away_park_delivers_a_published_digest() {
   local home out
   home=$(make_home away-digest opted-in)
@@ -586,8 +619,7 @@ test_away_park_delivers_a_published_digest() {
   assert_not_contains "$out" "park still running" "the park must deliver the waiting digest: $out"
   assert_contains "$out" "stop=0" "a delivered digest must exit cleanly: $out"
   assert_equals 1 "$(queue_count "$home")" "exactly one native queue delivery must carry the digest"
-  assert_contains "$(cat "$home/queue.log")" "queue --thread $SESSION_ID --message $DIGEST" \
-    "the daemon's digest must reach this session's thread"
+  assert_queued_digest "$home" "the daemon's digest must reach this session's thread"
   assert_equals 0 "$(outbox_count "$home" '*.msg*')" \
     "a delivered digest must leave the outbox, where the daemon's last-resort pane attempt would still find it"
   assert_equals 0 "$(arm_count "$home")" "the park must arm no watcher while the daemon owns it"
@@ -627,8 +659,7 @@ test_park_moves_to_the_outbox_when_away_mode_begins() {
   assert_contains "$out" "stop=0" "a delivered digest must exit cleanly: $out"
   assert_equals 1 "$(arm_count "$home")" "no second arm may start while away"
   assert_equals 1 "$(queue_count "$home")" "only the digest may be delivered; the stopped arm reports no wake"
-  assert_contains "$(cat "$home/queue.log")" "queue --thread $SESSION_ID --message $DIGEST" \
-    "the daemon's digest must reach this session's thread"
+  assert_queued_digest "$home" "the daemon's digest must reach this session's thread"
   assert_equals 0 "$(outbox_count "$home" '*.msg*')" "a delivered digest must leave the outbox"
   pass "a park holding an arm when away mode begins stops the arm and delivers from the outbox"
 }
@@ -676,6 +707,8 @@ test_away_instructions_name_the_delivering_path() {
     "fixture: the opted-in session must be given the parked protocol"
   assert_contains "$parked" "the Stop hook (bin/fm-codex-stop-park.sh) delivers them" \
     "a parked session must be told its Stop hook delivers the daemon digests"
+  assert_contains "$parked" "bin/fm-operational-input.sh open" \
+    "a parked session must be told how to verify a queued digest instead of trusting its wording"
   assert_not_contains "$parked" "keep the foreground checkpoint loop running" \
     "a parked session must not be told to run the checkpoint its protocol forbids"
   assert_contains "$plain" "Mode: Codex foreground checkpoint." \
@@ -685,23 +718,91 @@ test_away_instructions_name_the_delivering_path() {
   pass "away instructions name the Stop hook for a parked session and the checkpoint for every other"
 }
 
-test_away_park_keeps_an_undelivered_digest() {
+# The queue refuses one call, as a busy or timed-out `codex queue` does. The
+# digest goes back to the outbox and the same park delivers it on its retry.
+test_away_park_retries_a_refused_digest_until_delivered() {
   local home out
-  home=$(make_home away-queue-failure opted-in)
+  home=$(make_home away-queue-refused-once opted-in)
+  printf 'away\n' > "$home/state/.afk"
+  printf '1\n' > "$home/queue-refusals"
+  out=$(under_codex "$home" "$REGISTER$PUBLISH"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    '"$WAIT_STOP" FM_OUTBOX_PARK_POLL=0.1 2>&1)
+  assert_not_contains "$out" "publish failed" "fixture: $out"
+  assert_equals 1 "$(wc -l < "$home/queue-refused.log" | tr -d '[:space:]')" \
+    "fixture: the queue must have refused exactly one delivery"
+  assert_not_contains "$out" "park still running" "the park must deliver the digest once the queue accepts it: $out"
+  assert_contains "$out" "stop=0" "a digest delivered on the retry must exit cleanly: $out"
+  assert_equals 1 "$(queue_count "$home")" "the retry must deliver the digest exactly once"
+  assert_queued_digest "$home" "the refused digest must still reach this session's thread"
+  assert_equals 0 "$(outbox_count "$home" '*.msg*')" "the delivered digest must leave the outbox"
+  assert_equals delivered "$(outcome "$home")" "the park must record the delivered digest"
+  assert_absent "$home/state/.codex-park-fallback" "one refused delivery must not end outbox claiming for the session"
+  pass "an away park retries a digest the native queue refused once and delivers it"
+}
+
+# The queue refuses every call. The park gives up after its retry, the next
+# Stop is blocked toward the foreground checkpoint, and that checkpoint (the
+# real bin/fm-watch-checkpoint.sh) hands the same digest to the session.
+test_away_guard_sends_a_refused_session_to_the_checkpoint_that_delivers() {
+  local home out
+  home=$(make_home away-queue-unavailable opted-in)
   printf 'away\n' > "$home/state/.afk"
   out=$(under_codex "$home" "$REGISTER$PUBLISH"'
     printf "%s" "$PAYLOAD" | "$PARK" &
     park=$!
-    '"$WAIT_STOP" FM_OUTBOX_PARK_POLL=0.1 FM_FAKE_CODEX_QUEUE_RC=1 2>&1)
+    '"$WAIT_STOP"'
+    ls "$FM_HOME/state/.subsuper-outbox" > "$FM_HOME/outbox-after-stop"
+    printf "%s" "$PAYLOAD" | "$PARK" --guard; echo "guard=$?"
+    "$(dirname "$PARK")/fm-watch-checkpoint.sh" --seconds 5 > "$FM_HOME/checkpoint.out" 2>&1
+    echo "checkpoint=$?"
+  ' FM_OUTBOX_PARK_POLL=0.1 FM_FAKE_CODEX_QUEUE_RC=1 FM_CODEX_WATCH_CHECKPOINT_AWAY=5 2>&1)
   assert_not_contains "$out" "publish failed" "fixture: $out"
-  assert_contains "$out" "stop=1" "a failed digest delivery must fail the park: $out"
+  assert_not_contains "$out" "park still running" "a park the queue keeps refusing must stop retrying: $out"
+  assert_contains "$out" "stop=1" "a digest the queue keeps refusing must fail the park: $out"
+  assert_equals 2 "$(queue_count "$home")" "the park must retry a refused digest exactly once"
   assert_equals delivery-failed "$(outcome "$home")" "the park must record the failed delivery"
+  assert_equals 1 "$(grep -c '\.msg$' "$home/outbox-after-stop")" \
+    "the refused digest must be back in the outbox, unclaimed: $(cat "$home/outbox-after-stop")"
   assert_equals "$SESSION_ID" "$(cat "$home/state/.codex-park-fallback" 2>/dev/null)" \
-    "a failed digest delivery must latch this session to the foreground checkpoint"
-  assert_equals 1 "$(outbox_count "$home" '*.msg')" \
-    "a digest the queue refused must go back to the outbox for the checkpoint to deliver"
-  assert_equals 0 "$(outbox_count "$home" '*.claimed.*')" "the failed park must not keep the digest claimed"
-  pass "a digest the native queue refuses stays in the outbox and latches the foreground checkpoint"
+    "a repeatedly refused digest must latch this session to the foreground checkpoint"
+  assert_contains "$out" "guard=2" "the next Stop of an away session with no claiming park must be blocked: $out"
+  assert_contains "$out" "foreground checkpoint" "the blocked Stop must send the session to the foreground checkpoint: $out"
+  assert_absent "$home/turnend-guard-ran" "the latched guard must answer itself rather than defer"
+  assert_contains "$out" "checkpoint=0" "the foreground checkpoint must return the digest as a wake: $out"
+  assert_contains "$(cat "$home/checkpoint.out")" "$DIGEST" "the checkpoint must hand the refused digest to the session"
+  assert_equals 0 "$(outbox_count "$home" '*.msg*')" "the digest the checkpoint delivered must leave the outbox"
+  pass "a digest the native queue keeps refusing is delivered by the foreground checkpoint the guard demands"
+}
+
+# The synchronous guard while away. A live park proves only that the outbox is
+# being claimed, so the turn-end guard still judges the daemon; with no park
+# owner nothing claims the outbox, so the Stop is blocked.
+test_away_guard_requires_a_claiming_park() {
+  local home out
+  home=$(make_home away-guard opted-in)
+  printf 'away\n' > "$home/state/.afk"
+  rm -f "$home/state/fixture-task.meta"
+  out=$(under_codex "$home" "$REGISTER"'
+    printf "%s" "$PAYLOAD" | "$PARK" &
+    park=$!
+    '"$WAIT_PARKED"'
+    printf "%s" "$PAYLOAD" | "$PARK" --guard; echo "live-guard=$?"
+    cp "$FM_HOME/turnend-guard-ran" "$FM_HOME/turnend-after-live" 2>/dev/null
+    kill "$park"; wait "$park"
+    printf "%s" "$PAYLOAD" | "$PARK" --guard; echo "ownerless-guard=$?"
+  ' FM_OUTBOX_PARK_POLL=0.1 2>&1)
+  assert_not_contains "$out" "park never waited" "fixture: $out"
+  assert_contains "$out" "live-guard=0" "an away session with a live park must not be blocked by the park guard: $out"
+  assert_equals ran "$(cat "$home/turnend-after-live" 2>/dev/null)" \
+    "a live away park must leave the daemon's health to the turn-end guard"
+  assert_contains "$out" "ownerless-guard=2" "an away Stop with no park owner must be blocked: $out"
+  assert_contains "$out" "foreground checkpoint" "the blocked Stop must send the session to the foreground checkpoint: $out"
+  assert_equals "$SESSION_ID" "$(cat "$home/state/.codex-park-fallback" 2>/dev/null)" \
+    "an away session with no park owner must latch the foreground checkpoint"
+  assert_equals ran "$(cat "$home/turnend-guard-ran" 2>/dev/null)" "the blocking guard must answer itself rather than defer"
+  pass "the away guard defers a live park to the turn-end guard and blocks a Stop that no park claims for"
 }
 
 test_unconfigured_home_keeps_the_foreground_checkpoint
@@ -718,7 +819,9 @@ test_repeated_arm_failure_latches_fallback
 test_away_park_delivers_a_published_digest
 test_park_moves_to_the_outbox_when_away_mode_begins
 test_away_park_rearms_when_away_mode_ends
-test_away_park_keeps_an_undelivered_digest
+test_away_park_retries_a_refused_digest_until_delivered
+test_away_guard_sends_a_refused_session_to_the_checkpoint_that_delivers
+test_away_guard_requires_a_claiming_park
 test_away_instructions_name_the_delivering_path
 test_watcher_exits_when_its_park_owner_is_gone
 test_host_quiet_boundary_retains_the_watcher

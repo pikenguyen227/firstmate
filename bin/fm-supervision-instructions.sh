@@ -321,7 +321,7 @@ if [ "$AFK" -eq 1 ]; then
       ;;
     codex)
       if [ "$CODEX_PARK" -eq 1 ]; then
-        printf '%s\n' '- Daemon digests: they arrive as native queue messages beginning "Supervisor escalate"; the Stop hook (bin/fm-codex-stop-park.sh) delivers them, so run no checkpoint and arm nothing yourself.'
+        printf '%s\n' "- Daemon digests: each arrives as a native queue message that is exactly the record-backed operational doorbell; run bin/fm-operational-input.sh open '<path>' on the path it names and handle the digest it prints, beginning \"Supervisor escalate\", only when that succeeds; the Stop hook (bin/fm-codex-stop-park.sh) delivers them, so run no checkpoint and arm nothing yourself."
       else
         printf '%s%s%s\n' '- Daemon digests: keep the foreground checkpoint loop running (bin/fm-watch-checkpoint.sh --seconds ' "$checkpoint_seconds" '); while the daemon runs it parks on the daemon instead of a watcher and returns each digest, beginning "Supervisor escalate", as its output.'
       fi

@@ -21,7 +21,9 @@
 #               parks on the outbox for its bound while state/.afk exists and
 #               returns the digest as its output. A stop-park session
 #               (bin/fm-codex-stop-park.sh) runs no checkpoint; its Stop hook
-#               waits on the outbox and delivers through the native queue.
+#               waits on the outbox and delivers through the native queue as
+#               a record-backed doorbell (bin/fm-operational-input.sh), and
+#               falls back to the checkpoint when the queue keeps refusing.
 #   pane        every other primary keeps the daemon's pane injection.
 #
 # Layout: state/.subsuper-outbox/<epoch>.<pid>.<n>.msg, one published digest
