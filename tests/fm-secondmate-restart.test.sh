@@ -71,7 +71,7 @@ case "${1:-}" in
         ". '"*"'")
           staged=${payload#". '"}
           staged=${staged%"'"}
-          [ ! -f "$staged" ] || payload=$(cat "$staged")
+          [ ! -f "$staged" ] || { payload=$(cat "$staged"); printf '%s\n' "$payload" > "$D/launch.$target"; }
           ;;
       esac
       printf '%s\n' "$payload" >> "$D/literal"
@@ -482,6 +482,32 @@ test_fresh_start_mode() {
   assert_not_contains "$out" "nudged: sm1" "a fresh start must never fall back to the update re-read nudge"
   assert_absent "$dir/home/state/sm1.inbox/001.msg" "a skipped mate must be sent nothing"
   pass "T3b --fresh-start refreshes the project map and skips instead of nudging"
+}
+
+# --- T3c: the restarted mate runs in its own home ------------------------------
+# The replacement the restart starts in the mate's existing pane, and any agent
+# later restarted in that pane, runs in the mate's own home even though the
+# pane shell names this home. The plain restart (/updatefirstmate) and the
+# --fresh-start pass bin/fm-fresh-start.sh runs both launch it.
+test_restarted_mate_runs_in_its_own_home() {
+  local mode dir out rc launch
+  for mode in restart fresh-start; do
+    dir=$(new_case "home-$mode")
+    add_local_mate "$dir" sm1
+    arm_answer "$dir" sm1
+    if [ "$mode" = fresh-start ]; then
+      out=$(run_restart "$dir" --fresh-start sm1); rc=$?
+    else
+      out=$(run_restart "$dir" sm1); rc=$?
+    fi
+    expect_code 0 "$rc" "the $mode pass should restart the mate"$'\n'"$out"
+    assert_contains "$out" "restarted: sm1 (claude)" "the $mode pass must restart the mate"
+    launch=$(cat "$dir/fake/launch."* 2>/dev/null)
+    [ -n "$launch" ] || fail "the $mode pass sent no replacement launch"
+    assert_pane_launch_home "$launch" "$dir/home" claude "$dir/probe" "$dir/sm1-home" \
+      "the $mode pass"
+  done
+  pass "T3c a restarted or freshly started mate, and any in-pane restart, run in the mate's own home"
 }
 
 # --- T4: a mate with no durable record in this home --------------------------
@@ -1369,6 +1395,7 @@ test_arrived_answer_precedes_deadline_check
 test_answer_between_resolution_and_timeout_wins
 test_unprovable_runtime_falls_back
 test_fresh_start_mode
+test_restarted_mate_runs_in_its_own_home
 test_unknown_mate_is_accounted_for
 test_refused_restart_falls_back_without_claiming_a_reload
 test_local_restart_uses_the_home_pin_and_reports_what_ran

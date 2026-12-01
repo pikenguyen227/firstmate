@@ -77,7 +77,9 @@ Other transient consumers retain their existing shell-relative behavior.
 | hc | `FM_HOME` determines the home tag in each task terminal's `firstmate.home` label and the default Herdr.app space (via `bin/fm-backend-hometag-lib.sh`); `HC_SESSION` selects the core. |
 
 `fm-spawn.sh` explicitly sets `FM_HOME` in the worker's environment on launch and relaunch, because a pane-owning daemon may not inherit the spawning process's current environment.
+On a pane backend it exports that home into the pane shell, so an agent later restarted or resumed in that pane keeps it rather than the `FM_HOME` the pane shell started with.
 Ship and scout workers receive the spawning process's resolved active home, including when `FM_HOME` is supplied only for that invocation; secondmates receive their own operational home.
+[`fm-secondmate-launch-home.test.sh`](../tests/fm-secondmate-launch-home.test.sh) covers secondmates and their workers with and without `config/launch-env-allowlist`, and its header names the suites covering each relaunch path.
 
 ## Contribution review bots (config/contribution-review-bots)
 

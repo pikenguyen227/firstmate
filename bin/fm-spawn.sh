@@ -7560,7 +7560,7 @@ fi
 # only the cost of reading a few bytes of entropy.
 #
 # The session-start path owns input resolution. Spawn consumes only the frozen
-# home-session state and reuses it for the carrier and Secondmate launch prefix.
+# home-session state and reuses it for the carrier and Secondmate home export.
 #
 # A remote secondmate launch is the one case where this process is not the home
 # that owns the task's identity: the parent home resolved and will record the
@@ -7990,7 +7990,12 @@ elif [ "$HARNESS" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
 fi
 # Like CLAUDE_CONFIG_DIR above, FM_HOME cannot be left to pane inheritance:
 # every worker gets its home explicitly, or its bin/*.sh scripts fall back to
-# their own code root as the home.
+# their own code root as the home. Every kind exports it into the pane shell
+# rather than prefixing only the agent command, so an agent later restarted in
+# that shell keeps its own home instead of the FM_HOME the pane was created or
+# initialized with, which for a secondmate is usually its parent's. Under the
+# launch-env-allowlist wrapper the same export runs both in the pane shell,
+# ahead of `env -i`, and inside the wrapped command that `env -i` clears.
 if [ "$KIND" = secondmate ]; then
   sq_home=$(shell_quote "$PROJ_ABS")
   sq_primary_home=$(shell_quote "$FM_HOME")
@@ -8012,11 +8017,12 @@ if [ "$KIND" = secondmate ]; then
   # not enable them across the launch boundary (bin/fm-trace-context-lib.sh header).
   # Reuse the single frozen decision from the carrier resolution above so the
   # injected carrier and this on/off snapshot are guaranteed to agree.
-  LAUNCH="FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= FM_PUBLIC_FOLLOWUP_PRIMARY_HOME=$sq_primary_home FM_HOME=$sq_home FM_TRACE_CONTEXT=$SPAWN_TRACE_EFFECTIVE FM_SUPERVISION_MODEL=$supervision_model $LAUNCH"
+  LAUNCH_HOME_EXPORT="export FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= FM_PUBLIC_FOLLOWUP_PRIMARY_HOME=$sq_primary_home FM_HOME=$sq_home FM_TRACE_CONTEXT=$SPAWN_TRACE_EFFECTIVE FM_SUPERVISION_MODEL=$supervision_model;"
 else
   # A ship or scout works for the active home itself.
-  LAUNCH="export FM_HOME=$(shell_quote "$FM_HOME"); $LAUNCH"
+  LAUNCH_HOME_EXPORT="export FM_HOME=$(shell_quote "$FM_HOME");"
 fi
+LAUNCH="$LAUNCH_HOME_EXPORT $LAUNCH"
 # Implement the launch-delivery contract in this script's header. The full
 # home-identity hash isolates equal task ids across homes, and the spawn token in
 # the final filename keeps a buffered source line bound to this incarnation.
@@ -8177,7 +8183,7 @@ if [ "$BACKEND" = t3code ]; then
     T3CODE_ENV+=("TRACEPARENT=$SPAWN_TRACEPARENT")
   fi
   if [ "$KIND" = secondmate ]; then
-    # The secondmate launch prefix above, value for value, plus the supervisor
+    # The secondmate home export above, value for value, plus the supervisor
     # identity its own away daemon cannot discover from inside a T3 thread.
     T3CODE_ENV+=(FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= \
       "FM_PUBLIC_FOLLOWUP_PRIMARY_HOME=$FM_HOME" "FM_HOME=$PROJ_ABS" "FM_TRACE_CONTEXT=$SPAWN_TRACE_EFFECTIVE" \
@@ -8277,7 +8283,7 @@ if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
     # shellcheck disable=SC2016
     LAUNCH_ENV_PREFIX="$LAUNCH_ENV_PREFIX "'${TRACEPARENT+"TRACEPARENT=$TRACEPARENT"}'
   fi
-  LAUNCH="$LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$LAUNCH")"
+  LAUNCH="$LAUNCH_HOME_EXPORT $LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$LAUNCH")"
 fi
 if [ "$BACKEND" = t3code ]; then
   # No pane: the launch is the thread's first message, carrying the same
