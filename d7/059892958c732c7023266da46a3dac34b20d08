@@ -1,0 +1,22 @@
+docs/verification/supervision.md
+  s_00b813d03483b0::t_4e4aa4d6052b09 26-27
+docs/sessionstart-nudge.md
+  s_00b813d03483b0::t_198b2c7c86eb75 322,328
+  s_00b813d03483b0::t_4e4aa4d6052b09 319-320,324,327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7059892958c732c7023266da46a3dac34b20d08",
+  "prompts": {},
+  "sessions": {
+    "s_00b813d03483b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23041-8f41-7ac1-8e0b-08e2f5281402",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
