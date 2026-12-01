@@ -1,0 +1,16 @@
+bin/fm-spawn.sh
+  h_eb882fdf9e0ce8 7996-7998,8020,8023,8025,8286
+tests/fm-secondmate-launch-home.test.sh
+  h_eb882fdf9e0ce8 12-17,43-47,49-50,54,61,63-64,70-71,79,94,96-97,100-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a50efde12956247c67d8782c344482487f9af0a6",
+  "prompts": {},
+  "humans": {
+    "h_eb882fdf9e0ce8": {
+      "author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
