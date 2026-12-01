@@ -1,0 +1,19 @@
+tests/fm-herdr-projected-cd-live-e2e.test.sh
+  s_0a4b661bd47b96::t_bc25d2b85b39f1 3-7,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6600e50b95af801fcbd5f9bc043f7955d2897621",
+  "prompts": {},
+  "sessions": {
+    "s_0a4b661bd47b96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db0a7a14-6ed0-4725-93e3-547fdb1afde5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
