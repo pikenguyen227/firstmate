@@ -1,0 +1,56 @@
+bin/fm-procinfo.py
+  s_16d7a0addb7a37::t_ef886115e2062d 177-178
+tests/fm-backend-rex-composer-live-e2e.test.sh
+  s_16d7a0addb7a37::t_3682ca8a5d1320 111
+tests/fm-spawn-dispatch-profile.test.sh
+  s_16d7a0addb7a37::t_ab5c58e583bd86 993,1023,2951,2954
+tests/fm-hermes-harness.test.sh
+  s_16d7a0addb7a37::t_3b1ebdf84a8eec 49-50
+bin/fm-test-run.sh
+  s_16d7a0addb7a37::t_3b1ebdf84a8eec 699,710-712,721,845,866
+bin/fm-afk-return.sh
+  s_16d7a0addb7a37::t_ab5c58e583bd86 560,868
+tests/fm-captain-hold-lifecycle.test.sh
+  s_16d7a0addb7a37::t_3b1ebdf84a8eec 1638,2140
+tests/fm-supervision-host.test.sh
+  s_16d7a0addb7a37::t_3682ca8a5d1320 379,409
+.agents/skills/harness-adapters/references/harness/omp.md
+  s_16d7a0addb7a37::t_3682ca8a5d1320 12
+bin/fm-wake-lib.sh
+  s_16d7a0addb7a37::t_ab5c58e583bd86 2571,2583
+tests/fm-session-lock-ps-denied.test.sh
+  s_16d7a0addb7a37::t_ef886115e2062d 678,680,821-825,829-835,838
+  s_16d7a0addb7a37::t_3682ca8a5d1320 897
+tests/fm-claude-stop-autoarm.test.sh
+  s_16d7a0addb7a37::t_5baed6fdf2aa64 1991-2029,2603
+docs/configuration.md
+  s_16d7a0addb7a37::t_3682ca8a5d1320 2336
+tests/fm-trace-context-lib.test.sh
+  s_16d7a0addb7a37::t_3682ca8a5d1320 227
+tests/fm-spawn-herdr-lease.test.sh
+  s_16d7a0addb7a37::t_5baed6fdf2aa64 226-241,555
+tests/fm-backend-t3code.test.sh
+  s_16d7a0addb7a37::t_5baed6fdf2aa64 2062-2083,2840
+bin/fm-spawn.sh
+  s_16d7a0addb7a37::t_3682ca8a5d1320 4
+  s_16d7a0addb7a37::t_ab5c58e583bd86 3031,3064
+  s_16d7a0addb7a37::t_93450f4c738987 4838,4846,4851
+tests/fm-send-inbox-doorbell-live-e2e.test.sh
+  s_16d7a0addb7a37::t_ab5c58e583bd86 88,97,104-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0261d855333791c4119a8c170794565dc12c7cd8",
+  "prompts": {},
+  "sessions": {
+    "s_16d7a0addb7a37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3afd78dc-9347-454b-a20d-244c557535df",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
