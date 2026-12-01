@@ -1,0 +1,20 @@
+## Supporting runs of existing focused suites at HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0, round 3 (supporting only, not live evidence; host: macOS, /bin/bash 3.2.57(1)-release, node v22.13.0; no tmux, treehouse, pi or tasks-axi on PATH)
+## Run in parallel, each as: bash tests/<name>.test.sh
+fm-strategy              exit=0 ok=17 not_ok=0
+fm-fresh-start           exit=0 ok=10 not_ok=0
+fm-lifecycle             exit=0 ok=14 not_ok=0
+fm-dispatch-resolve      exit=0 ok=75 not_ok=0
+fm-jev-mem-guard         exit=0 ok=8 not_ok=0
+fm-codex-stop-park       exit=0 ok=20 not_ok=0
+fm-spawn-herdr-lease     exit=0 ok=16 not_ok=0
+
+## Token-free live guard against the installed Codex (app-server plus a loopback Responses fixture; no operator config loaded, no model tokens)
+$ bash tests/fm-codex-hook-layer-live-e2e.test.sh
+ok - codex codex-cli 0.167.0 still publishes the hook feature flag firstmate disables
+ok - codex codex-cli 0.167.0 accepts the requested hook disablement for a firstmate crewmate launch
+ok - codex codex-cli 0.167.0: Stop parser checked 12 isolated cases with clean wrapper JSON and bounded continuation
+ok - codex codex-cli 0.167.0: the SessionStart hook digest detects the installed Codex and renders its protocol
+# all fm-codex-hook-layer-live-e2e tests passed
+[exit 0; 59s]
+
+Not run this round (unchanged since round 1, where each failed the same way on the fork base snapshot): fm-afk-return (needs tasks-axi; fails at its publication-failure test on stock bash 3.2), fm-sessionstart-nudge and fm-pi-watch-extension (Pi .ts extension load on node v22.13.0), fm-gate-refuse (needs tmux).

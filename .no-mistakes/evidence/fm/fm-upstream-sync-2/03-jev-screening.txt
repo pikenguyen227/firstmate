@@ -1,0 +1,87 @@
+## Jev screening: real bin/fm-dispatch-resolve.sh + real curl -> local capture endpoint on 127.0.0.1 (synthetic key, canned answer), round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+## Rules are the ones bin/fm-strategy.sh rendered into the lab home (8 rules), plus "shared_quota": true. Nothing is sent to typesafe.ai in this run.
+the scaffolded brief the fills go into holds, outside its # Task section: 5 lines naming the lab home path
+
+### brief-clean.md (Firstmate spec line: Keep the fix in pager.sh and add a regression test.)
+$ TYPESAFE_BASE=http://127.0.0.1:<port> TYPESAFE_API_KEY=lab-synthetic-key-0001 bin/fm-dispatch-resolve.sh <scratch>/brief-clean.md --project pager
+dispatch-resolve:
+  status: clear
+  model: jev-lab-canned   latency_ms: 0   tokens: -/-
+  rule: rule_6 (Standard: everyday implementation whose cause or design the )   confidence: 0.93
+  probabilities: rule_1=0.0087 rule_2=0.0087 rule_3=0.0087 rule_4=0.0087 rule_5=0.0087 rule_6=0.93 rule_7=0.0087 rule_8=0.0087 default=0.0087
+  note: rule matched
+  candidate: claude:claude-sonnet-5-5  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  candidate: claude:claude-sonnet-5-5  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  candidate: codex:gpt-6.1-terra  provider=codex  -> eligible (quota ranking off: home declares a single shared quota)
+  candidate: codex:gpt-6.1-terra  provider=codex  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'claude' --model 'claude-sonnet-5-5' --effort 'medium'
+[exit 0]
+
+requests the endpoint received for this run: 1
+
+### brief-secret.md (Firstmate spec line: Keep the fix in pager.sh. Set DB_PASSWORD=hunter22 before running.)
+$ TYPESAFE_BASE=http://127.0.0.1:<port> TYPESAFE_API_KEY=lab-synthetic-key-0001 bin/fm-dispatch-resolve.sh <scratch>/brief-secret.md --project pager
+dispatch-resolve:
+  status: escalate
+  reason: task text not sent: possible credential assignment
+[exit 0]
+
+requests the endpoint received for this run: 0
+
+### brief-privip.md (Firstmate spec line: Keep the fix in pager.sh. The build server is at 192.168.40.7.)
+$ TYPESAFE_BASE=http://127.0.0.1:<port> TYPESAFE_API_KEY=lab-synthetic-key-0001 bin/fm-dispatch-resolve.sh <scratch>/brief-privip.md --project pager
+dispatch-resolve:
+  status: escalate
+  reason: task text not sent: possible private IP address
+[exit 0]
+
+requests the endpoint received for this run: 0
+
+### brief-conn.md (Firstmate spec line: Keep the fix in pager.sh. Use postgres://app:s3cr3tpw\@db.example.com:5432/pager for the fixture.)
+$ TYPESAFE_BASE=http://127.0.0.1:<port> TYPESAFE_API_KEY=lab-synthetic-key-0001 bin/fm-dispatch-resolve.sh <scratch>/brief-conn.md --project pager
+dispatch-resolve:
+  status: escalate
+  reason: task text not sent: possible connection string
+[exit 0]
+
+requests the endpoint received for this run: 0
+
+### brief-host.md (Firstmate spec line: Keep the fix in pager.sh. The cache is served from build-cache.corp.internal.)
+$ TYPESAFE_BASE=http://127.0.0.1:<port> TYPESAFE_API_KEY=lab-synthetic-key-0001 bin/fm-dispatch-resolve.sh <scratch>/brief-host.md --project pager
+dispatch-resolve:
+  status: escalate
+  reason: task text not sent: possible internal hostname
+[exit 0]
+
+requests the endpoint received for this run: 0
+
+### adversarial: resolver configured off (no key anywhere) sends nothing
+$ env -u TYPESAFE_API_KEY TYPESAFE_BASE=http://127.0.0.1:<port> bin/fm-dispatch-resolve.sh <scratch>/brief-clean.md --project pager
+dispatch-resolve: off (TYPESAFE_API_KEY absent from the environment and <lab>/.env)
+[exit 0]
+
+requests the endpoint received for this run: 0
+
+### What the endpoint actually received (every request of the whole run: 1)
+{"path":"/v1/systemone","has_bearer":true,"model":"jev-latest","project":"pager","options":9}
+--- top-level keys: ["model","questions","state"] ; state keys: ["task"]
+--- the task text as received (every string under .state):
+pager
+## Captain's intent
+Fix the off-by-one in the pager: root cause is the `<=` on line 40 of pager.sh.
+
+## Firstmate spec
+Keep the fix in pager.sh and add a regression test.
+--- Authorization header carried the synthetic key: yes; key present in the body: 0
+--- leak probes over the raw received bodies (expect 0 each):
+<lab>: 0
+/Users/: 0
+steering inbox: 0
+hunter22: 0
+192.168.40.7: 0
+s3cr3tpw: 0
+corp.internal: 0
+lab-synthetic-key-0001: 0
+Project knowledge: 0
+Definition of done: 0
+capture endpoint stopped

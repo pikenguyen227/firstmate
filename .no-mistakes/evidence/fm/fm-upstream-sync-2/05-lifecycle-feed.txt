@@ -1,0 +1,56 @@
+## Lifecycle feed: real bin/fm-lifecycle.sh against the lab home holding one synthetic live task record (state/vault-ship.meta + .status), round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+$ bin/fm-lifecycle.sh path
+<lab>/data/lifecycle/events.v1.jsonl
+[exit 0]
+
+$ bin/fm-lifecycle.sh backfill
+fm-lifecycle: backfill recorded 4 event(s) into <lab>/data/lifecycle/events.v1.jsonl
+[exit 0]
+
+$ ls -A <lab>/data/lifecycle
+.span
+events.v1.jsonl
+head
+home-id
+[exit 0]
+
+$ jq -c '{seq,schema,type,task:.task.id,key,backfill,at_source,note:.data.note,verb:.data.verb}' <lab>/data/lifecycle/events.v1.jsonl
+{"seq":1,"schema":"fm-lifecycle.v1","type":"feed.started","task":null,"key":"started","backfill":false,"at_source":"firstmate","note":null,"verb":null}
+{"seq":2,"schema":"fm-lifecycle.v1","type":"task.spawned","task":"vault-ship","key":"spawned/vault-ship/s1796104539.11.22","backfill":true,"at_source":"firstmate","note":null,"verb":null}
+{"seq":3,"schema":"fm-lifecycle.v1","type":"task.status","task":"vault-ship","key":"status/vault-ship/s1796104539.11.22/@0","backfill":true,"at_source":"stamp","note":"reading the vault index","verb":"working"}
+{"seq":4,"schema":"fm-lifecycle.v1","type":"task.status","task":"vault-ship","key":"status/vault-ship/s1796104539.11.22/@49","backfill":true,"at_source":"stamp","note":"fix applied","verb":"working"}
+{"seq":5,"schema":"fm-lifecycle.v1","type":"task.status","task":"vault-ship","key":"status/vault-ship/s1796104539.11.22/@86","backfill":true,"at_source":"stamp","note":"ready in branch fm/vault-ship","verb":"done"}
+{"seq":6,"schema":"fm-lifecycle.v1","type":"feed.backfilled","task":null,"key":"backfilled/1796104539","backfill":true,"at_source":"firstmate","note":null,"verb":null}
+[exit 0]
+
+$ bin/fm-lifecycle.sh backfill   # second run must record nothing
+fm-lifecycle: backfill recorded 0 event(s) into <lab>/data/lifecycle/events.v1.jsonl
+[exit 0]
+
+feed lines before/after the second backfill: 6 / 6
+### a new status line after the backfill is picked up once, by its own key
+$ bin/fm-lifecycle.sh backfill
+fm-lifecycle: backfill recorded 2 event(s) into <lab>/data/lifecycle/events.v1.jsonl
+[exit 0]
+
+$ tail -n 2 <lab>/data/lifecycle/events.v1.jsonl | jq -c '{seq,type,task:.task.id,key,verb:.data.verb,note:.data.note}'
+{"seq":8,"type":"task.decision","task":"vault-ship","key":"decision/vault-ship/s1796104539.11.22/@138/default","verb":"blocked","note":"waiting on review"}
+{"seq":9,"type":"feed.backfilled","task":null,"key":"backfilled/1796104542","verb":null,"note":null}
+[exit 0]
+
+every line parses as JSON: yes
+seq starts at 1, gap-free and increasing: true
+duplicate keys: 0
+
+$ bin/fm-fleet-snapshot.sh 2>/dev/null | jq -c .lifecycle   # discovery pointer for consumers
+{"schema":"fm-lifecycle.v1","id":"fmh_cb7a71e975a6","path":"<lab>/data/lifecycle/events.v1.jsonl","present":true,"head_seq":9,"homes":[]}
+[exit 0]
+
+$ FM_LIFECYCLE=off bin/fm-lifecycle.sh path   # feed turned off
+error: the lifecycle feed is off or this home has no data directory
+[exit 1]
+
+$ bin/fm-lifecycle.sh replay   # unknown verb
+usage: fm-lifecycle.sh backfill | path
+[exit 2]
+

@@ -1,0 +1,68 @@
+## Grok is no longer a supported harness: real entry points against the marked lab home (FM_HOME in canonical form), --backend tmux pinned so nothing can reach a live session, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+
+$ bin/fm-spawn.sh vault-scout <lab>/projects/pager --scout --harness grok --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: unknown harness 'grok'; pass a raw launch command to use an unverified adapter
+[exit 1]
+
+state/vault-scout.meta written by the refused spawn: no
+$ bin/fm-spawn.sh vault-scout <lab>/projects/pager --scout --harness grok --model grok-4 --effort high --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: unknown harness 'grok'; pass a raw launch command to use an unverified adapter
+[exit 1]
+
+state/vault-scout.meta written by the refused spawn: no
+
+### control: an unknown name gets the same refusal, so 'grok' has no special path left
+$ bin/fm-spawn.sh vault-scout <lab>/projects/pager --scout --harness bogus --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: unknown harness 'bogus'; pass a raw launch command to use an unverified adapter
+[exit 1]
+
+### home config naming grok: fm-harness.sh echoes the configured word, and spawn still refuses it
+$ bin/fm-harness.sh crew
+grok
+[exit 0]
+
+(with the strategy's config/crew-dispatch.json active, spawn first demands an explicit harness)
+$ bin/fm-spawn.sh vault-scout <lab>/projects/pager --scout --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped).
+[exit 1]
+
+state/vault-scout.meta written: no
+(same call with config/crew-dispatch.json set aside, so the configured word is what spawn resolves)
+$ bin/fm-spawn.sh vault-scout <lab>/projects/pager --scout --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: no launch template for harness 'grok' (from config/crew-harness or detection); pass a raw launch command to use an unverified adapter
+[exit 1]
+
+state/vault-scout.meta written: no
+
+### own-harness detection: the GROK_AGENT marker changes nothing (this shell runs under Claude Code)
+$ GROK_AGENT=1 bin/fm-harness.sh
+claude
+[exit 0]
+
+$ bin/fm-harness.sh   # same call without the marker
+claude
+[exit 0]
+
+### strategy surface
+$ bin/fm-strategy.sh set lean --providers grok --dry-run 2>&1 | head -n 1
+fm-strategy: --providers must be claude, codex, or claude,codex (got 'grok')
+[exit 0]
+
+$ bin/fm-strategy.sh show full --providers claude,codex 2>/dev/null | grep -ci grok   # rendered routes naming grok (grep -c: 0 matches exits 1)
+0
+[exit 1]
+
+$ ls bin/adapters 2>/dev/null | grep -i grok; ls .agents/skills/harness-adapters/references/harness | grep -ci grok   # adapter references named grok
+0
+[exit 1]
+

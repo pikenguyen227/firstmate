@@ -1,0 +1,23 @@
+## Existing real-Herdr guard, run as shipped at HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0, round 3: tests/fm-herdr-projected-cd-live-e2e.test.sh
+## It names, provisions, drives and tears down its own fm-lab-* session through bin/fm-herdr-lab.sh; the default Herdr session is never addressed.
+## Three runs, one after another. Run 1 failed in the delayed case with the timing flake already reported as F2 (the first cd is delayed 15 s and the test expects fm-spawn's re-send to land first); runs 2 and 3 passed both cases.
+$ herdr --version
+herdr 0.9.3
+[exit 0; 1s]
+
+$ bash tests/fm-herdr-projected-cd-live-e2e.test.sh   # run 1 of this round (OpenCode guards queued behind it, driver scripts starting alongside)
+ok - Herdr 0.9.3 projected spawn enters its recorded copy (delayed=0)
+not ok - Herdr 0.9.3 expected 2 cd sends, observed 1
+[exit 1; 33s]
+
+$ bash tests/fm-herdr-projected-cd-live-e2e.test.sh   # run 2 of this round
+ok - Herdr 0.9.3 projected spawn enters its recorded copy (delayed=0)
+ok - Herdr 0.9.3 projected spawn enters its recorded copy (delayed=1)
+[exit 0; 37s]
+
+$ bash tests/fm-herdr-projected-cd-live-e2e.test.sh   # run 3 of this round
+ok - Herdr 0.9.3 projected spawn enters its recorded copy (delayed=0)
+ok - Herdr 0.9.3 projected spawn enters its recorded copy (delayed=1)
+[exit 0; 37s]
+
+leftover check: fm-lab-* Herdr sessions created by this round's three runs and still present: 0 (the four stopped fm-lab-* sessions listed by 'herdr session list' predate this run and were not touched)

@@ -1,0 +1,29 @@
+## Ancestry-preserving merge check, round 3 (2026-12-01T05:55:33Z), HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+$ git log -1 --format='%H%n parents: %P%n subject: %s' 1e11b18a6db1363c24fa5eef4a63cf7da7b48ef8
+1e11b18a6db1363c24fa5eef4a63cf7da7b48ef8
+ parents: 453d9ea0a7907ae1bec9e9d1f6b92a57f35361bd f19c2f36f64c0fdf084cee9762bd5b23c549e6b9
+ subject: Merge upstream/main into the fork
+[exit 0]
+
+parent 1 (fork side) = 453d9ea0a7907ae1bec9e9d1f6b92a57f35361bd ; base commit given to this run = 453d9ea0a7907ae1bec9e9d1f6b92a57f35361bd ; equal: yes
+parent 2 (upstream side) = f19c2f36f64c0fdf084cee9762bd5b23c549e6b9
+$ git log -1 --format='%ad %s' f19c2f36f64c0fdf084cee9762bd5b23c549e6b9
+Sat Nov 28 19:56:30 2026 -0800 fix: classify Pi credential-less launch rejection (#8848)
+[exit 0]
+
+$ git merge-base --is-ancestor 453d9ea0a7907ae1bec9e9d1f6b92a57f35361bd HEAD
+[exit 0]
+
+$ git merge-base --is-ancestor f19c2f36f64c0fdf084cee9762bd5b23c549e6b9 HEAD
+[exit 0]
+
+upstream commits reachable from HEAD but not from the fork base: 397
+previous merge-base (last sync point): 6b0f5a07 2026-09-28 fix(bin): retire task-keyed watcher markers and orphan journals at teardown (#5997)
+fork commits between that sync point and the fork base (all kept as ancestors): 63
+fork commits in that range that are NOT ancestors of HEAD: 0
+commits on this branch after the merge commit: 12
+merge commits in 453d9ea0a7907ae1bec9e9d1f6b92a57f35361bd..HEAD with the fork base as first parent (a squash or rebase would show none): 1
+$ git status --porcelain | wc -l | tr -d ' '   # worktree clean at the tested commit
+0
+[exit 0]
+

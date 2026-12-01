@@ -1,0 +1,70 @@
+## Codex stop-park (upstream feature) and the fork's away/quiet digests: what runs for real outside an interactive Codex TUI, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+$ codex --version
+codex-cli 0.167.0
+[exit 0]
+
+$ codex queue --help | head -n 4   # the native queue the Stop hook delivers through
+Queue a message for an existing session
+
+Usage: codex queue [OPTIONS] --thread <THREAD> --message <TEXT>
+
+[exit 0]
+
+### lab home WITHOUT config/codex-stop-park
+$ bin/fm-codex-stop-park.sh --capable
+[exit 1]
+
+$ echo '{}' | bin/fm-codex-stop-park.sh      # asynchronous Stop hook must exit at once
+[exit 0]
+
+state entries created: 0
+
+### lab home WITH config/codex-stop-park, called from a shell that is not a registered Codex TUI session
+$ bin/fm-codex-stop-park.sh --capable
+[exit 1]
+
+$ echo '{"session_id":"s-lab"}' | bin/fm-codex-stop-park.sh
+[exit 0]
+
+$ echo '{"session_id":"s-lab"}' | bin/fm-codex-stop-park.sh --guard
+[exit 0]
+
+### same, while away mode is on (state/.afk present; no digest published)
+$ echo '{"session_id":"s-lab"}' | bin/fm-codex-stop-park.sh
+[exit 0]
+
+$ echo '{"session_id":"s-lab"}' | bin/fm-codex-stop-park.sh --guard
+[exit 0]
+
+$ bin/fm-codex-stop-park.sh --bogus
+error: unknown argument: --bogus
+[exit 2]
+
+state entries created: 0
+
+### rendered Codex supervision instructions for this home: present, then away
+$ bin/fm-supervision-instructions.sh --harness codex | sed -n '1,8p'
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: codex
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision unless away mode says otherwise.
+- Away/quiet mode: inactive.
+- X mode: inactive; use the default watcher cadence.
+- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.
+[exit 0]
+
+$ bin/fm-supervision-instructions.sh --harness codex --afk 1 --afk-mode away | sed -n '4,10p'
+Current state:
+- Lock: held by this session; this session owns normal supervision unless away mode says otherwise.
+- Away mode: active; load /afk and start no watcher yourself while the daemon owns it, but keep the foreground checkpoint loop running.
+- Daemon digests: keep the foreground checkpoint loop running (bin/fm-watch-checkpoint.sh --seconds 180); while the daemon runs it parks on the daemon instead of a watcher and returns each digest, beginning "Supervisor escalate", as its output.
+- X mode: inactive; use the default watcher cadence.
+- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.
+
+[exit 0]
+
+$ bin/fm-supervision-instructions.sh --harness codex --afk 1 --afk-mode away | grep -n 'away or quiet'
+35:While away or quiet mode is active, keep the same checkpoint loop: the checkpoint parks on the away/quiet daemon instead of running a watcher and returns each daemon digest, beginning `Supervisor escalate`, as its output; the [afk skill](../../.agents/skills/afk/SKILL.md) owns how to handle them.
+[exit 0]
+

@@ -1,0 +1,33 @@
+## Fresh-start session reader against a real Claude Code session record, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+## One short real print-mode turn (normal login, --model haiku, pinned session id) in a scratch home; the real bin/fm-fresh-start.sh then reads that record through state/.lock-session.
+$ claude --version
+2.1.333 (Claude Code)
+[exit 0]
+
+$ (cd <scratch home> && claude -p --model haiku --session-id <uuid> 'Reply with the single word OK.')  -> exit 0, last output line: OK
+session record written by Claude: yes (49 lines)
+model recorded by Claude in that record: claude-haiku-5-5 
+
+### built-in window table only
+$ config/fresh-start.json := {"context_percent":10,"idle_minutes":null,"nightly_at":null}
+$ FM_HOME=<scratch>/fresh-live-home bin/fm-fresh-start.sh status
+primary: wait -: no work since its session started; context unmeasured: no known window for claude-haiku-5-5
+[exit 0]
+
+### documented context_windows override for that model
+$ config/fresh-start.json := {"context_percent":99,"idle_minutes":null,"nightly_at":null,"context_windows":{"claude-haiku-5-5":200000}}
+$ FM_HOME=<scratch>/fresh-live-home bin/fm-fresh-start.sh status
+primary: wait -: no work since its session started; context 17%
+[exit 0]
+
+$ config/fresh-start.json := {"context_percent":10,"idle_minutes":null,"nightly_at":null,"context_windows":{"claude-haiku-5-5":200000}}
+$ FM_HOME=<scratch>/fresh-live-home bin/fm-fresh-start.sh status
+primary: due context: context 17% is at or over 10%
+[exit 0]
+
+$ FM_HOME=<scratch>/fresh-live-home bin/fm-fresh-start.sh check
+fresh-start suggestion (context): my context is at 17%; say /stow then /clear when convenient
+[exit 0]
+
+bin/fm-fresh-start.sh and bin/strategies differ from the fork base 453d9ea0: no
+the scratch session record was removed afterwards, as the repository's own live guard does

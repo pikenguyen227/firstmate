@@ -1,0 +1,102 @@
+## Fresh starts: real bin/fm-fresh-start.sh in the lab home, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0. The only synthetic input is a Claude session record under a scratch CLAUDE_CONFIG_DIR.
+
+### strategy 'balanced' turns automatic fresh starts on and arms the check
+$ bin/fm-strategy.sh set balanced --yes | grep -E '^(written|armed|disarmed)'
+written: fresh-start.json
+armed: state/fresh-start.check.sh
+[exit 0]
+
+$ cat <lab>/config/fresh-start.json; ls <lab>/state | grep fresh
+{
+  "enabled": true
+}
+fresh-start
+fresh-start.check-trust
+fresh-start.check.sh
+[exit 0]
+
+$ bin/fm-fresh-start.sh validate
+[exit 0]
+
+### primary at 30% (300000 tokens on claude-opus-5-5) with one live worker in state/: nothing due
+$ bin/fm-fresh-start.sh status
+primary: busy -: 1 live worker(s)
+[exit 0]
+
+$ bin/fm-fresh-start.sh check   # prints only when firstmate should act
+[exit 0]
+
+### worker finished (its meta and status records removed), primary at 82%, threshold 80: one suggestion, never a restart
+$ config/fresh-start.json := {"enabled": true, "context_percent": 80, "idle_minutes": null, "nightly_at": null}
+$ bin/fm-fresh-start.sh status
+primary: due context: context 82% is at or over 80%
+[exit 0]
+
+$ bin/fm-fresh-start.sh check
+fresh-start suggestion (context): my context is at 82%; say /stow then /clear when convenient
+[exit 0]
+
+$ bin/fm-fresh-start.sh check   # immediate second poll: deduplicated by the cooldown
+[exit 0]
+
+$ ls <lab>/state/fresh-start
+primary.suggested
+[exit 0]
+
+### adversarial: same 82% but the primary is mid-turn (an open user turn), cooldown marker removed first: no suggestion
+$ bin/fm-fresh-start.sh status
+primary: busy -: mid-turn
+[exit 0]
+
+$ bin/fm-fresh-start.sh check
+[exit 0]
+
+### adversarial: under the threshold (79%), no cooldown marker: nothing
+$ bin/fm-fresh-start.sh status
+primary: wait -: context 79%
+[exit 0]
+
+$ bin/fm-fresh-start.sh check
+[exit 0]
+
+$ ls <lab>/state/fresh-start | wc -l | tr -d ' '   # no suggestion marker was written by the two refused cases
+0
+[exit 0]
+
+### adversarial: invalid config is reported, not acted on
+$ config/fresh-start.json := {"enabled": true, "context_percent": 5, "idle_minutes": null, "nightly_at": null}
+$ bin/fm-fresh-start.sh validate
+fm-fresh-start: context_percent must be a whole number from 10 to 99, or null to turn that trigger off
+[exit 1]
+
+$ bin/fm-fresh-start.sh check
+fresh-start: config/fresh-start.json is invalid (context_percent must be a whole number from 10 to 99, or null to turn that trigger off); automatic fresh starts are off until it is fixed
+[exit 0]
+
+### adversarial: 'run' naming the primary or an unknown mate restarts nothing
+$ config/fresh-start.json := {"enabled": true, "context_percent": 80, "idle_minutes": null, "nightly_at": null}
+$ bin/fm-fresh-start.sh run primary
+not started: primary: unavailable no second mate record for it in this home
+[exit 0]
+
+$ bin/fm-fresh-start.sh run no-such-mate
+not started: no-such-mate: unavailable no second mate record for it in this home
+[exit 0]
+
+### disarm, then arm --if-configured (what session start runs)
+$ bin/fm-fresh-start.sh disarm; ls <lab>/state | grep -c 'fresh-start.check'
+disarmed: state/fresh-start.check.sh
+0
+[exit 1]
+
+$ bin/fm-fresh-start.sh arm --if-configured; ls <lab>/state | grep 'fresh-start.check'
+armed: state/fresh-start.check.sh
+fresh-start.check-trust
+fresh-start.check.sh
+[exit 0]
+
+### config file removed: arm --if-configured disarms (feature off)
+$ bin/fm-fresh-start.sh arm --if-configured; ls <lab>/state | grep -c 'fresh-start.check'
+0
+[exit 1]
+

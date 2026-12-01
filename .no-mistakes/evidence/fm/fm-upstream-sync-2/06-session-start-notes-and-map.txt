@@ -1,0 +1,74 @@
+## bin/fm-session-start.sh digest for the lab home holding data/left-off.md and data/project-map.md, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+$ bin/fm-session-start.sh   -> exit 0; stdout 202 lines; stderr 0 lines
+--- READ-ONCE CONTRACT excerpt
+READ-ONCE CONTRACT
+================================================================================
+Everything below is printed in full for this session start: every state/*.meta,
+a compact data/backlog.md listing, a bounded tail of every state/*.status,
+data/left-off.md, data/projects.md, data/secondmates.md, data/captain.md,
+data/captain-shared.md, data/learnings.md, and data/project-map.md.
+Do NOT re-read any of them after reading this digest, and do NOT bulk-read
+data/backlog.md or state/*.status: re-reading everything defeats the entire
+point of this command.
+
+--- CONTEXT section
+CONTEXT
+================================================================================
+
+data/left-off.md (where I left off - read first)
+--------------------------------------------------------------------------------
+# Where I left off
+
+- LEFT-OFF-SENTINEL: pager fix is ready in branch fm/vault-ship, waiting on review.
+
+data/projects.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/secondmates.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/captain.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/captain-shared.md (shared, main-authoritative, read-only in secondmate homes)
+--------------------------------------------------------------------------------
+ABSENT
+
+data/learnings.md
+--------------------------------------------------------------------------------
+ABSENT
+
+data/project-map.md
+--------------------------------------------------------------------------------
+# Project map
+
+## pager
+- PROJECT-MAP-SENTINEL: vault index at _vaults/pager/wiki/index.md; tests run with bash tests/pager.test.sh.
+
+================================================================================
+NEXT STEP
+================================================================================
+Follow the supervision operating instructions block above for harness 'claude'.
+This script never starts supervision itself.
+
+The digest above is complete for this session start. The READ-ONCE CONTRACT
+section near the top of it governs what may still be read from disk.
+order check: left-off line 166 < data/projects.md header line 168 ; project map line 193
+live task from the lab's state/vault-ship.meta shown in the digest: 7 lines mention it
+
+### adversarial: both notes absent -> reported ABSENT, digest still exits 0
+exit 0
+95:data/left-off.md, data/projects.md, data/secondmates.md, data/captain.md,
+96-data/captain-shared.md, data/learnings.md, and data/project-map.md.
+97-Do NOT re-read any of them after reading this digest, and do NOT bulk-read
+--
+162:data/left-off.md (where I left off - read first)
+163---------------------------------------------------------------------------------
+164-ABSENT
+--
+186:data/project-map.md
+187---------------------------------------------------------------------------------
+188-ABSENT

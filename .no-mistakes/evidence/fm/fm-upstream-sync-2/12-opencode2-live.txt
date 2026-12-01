@@ -1,0 +1,24 @@
+## OpenCode 2 port: existing live guards run as shipped at HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0 against the real OpenCode 2.3.2 CLI, round 3
+## The CLI is the official v2.3.2 darwin-arm64 release asset, downloaded and unpacked into a scratch directory and put on PATH for these runs only (nothing installed on the machine).
+## No provider login is used: each guard points OpenCode at its own local scripted model / protocol fixture on 127.0.0.1 with throwaway HOME and XDG dirs.
+## The worker guard's fixture repair from round 2 is now committed (b8102cfd); no file was changed in this round.
+$ opencode --version
+opencode v2.3.2
+[exit 0; 1s]
+
+$ bash tests/fm-opencode-primary-live-e2e.test.sh # token-free half: real OpenCode 2 server loads the Firstmate primary plugins
+ok - OpenCode 2.3.2 loaded all five V2 Firstmate plugins
+ok - V2 parses the build-agent model variant and applies it when selected
+ok - native shell execute.before rejects persistent-cd before execution
+ok - native shell execute.before rejects watcher-redirection before execution
+ok - native terminal event admits a turn-end guard follow-up
+ok - native watcher prompt delivery preserves a live successor
+ok - native interrupted turn retains watcher supervision
+ok - native failed turn retains supervision and startup remains exactly once
+ok - private OpenCode server, provider, watcher, configuration and database cleaned
+[exit 0; 12s]
+
+$ FM_OPENCODE_WORKER_LIVE_E2E=1 bash tests/fm-opencode-worker-live-e2e.test.sh   # real fm-spawn stages the worker launch; that staged command runs the real OpenCode 2 TUI in a pty
+ok - fm-spawn's OpenCode 2.3.2 worker launch honours its config, runs a tool unprompted, reports busy then idle, and touches .turn-ended
+[exit 0; 20s]
+

@@ -1,0 +1,76 @@
+## Per-project vaults: ship and scout briefs scaffolded by the real bin/fm-brief.sh in the lab home, round 3, HEAD b8102cfd12c0ec8f3297ec2f37c08965ab34f2f0
+$ bin/fm-brief.sh vault-ship pager --mode local-only
+scaffolded: <lab>/data/vault-ship/brief.md (ship, mode=local-only; replace {TASK} and {FIRSTMATE_SPEC})
+[exit 0]
+
+$ bin/fm-brief.sh vault-scout pager --scout
+scaffolded: <lab>/data/vault-scout/brief.md (scout; replace {TASK} and {FIRSTMATE_SPEC})
+[exit 0]
+
+### generated data/vault-ship/brief.md: Project knowledge section
+# Project knowledge
+Project knowledge lives in this project's own repository as a vault, and `<worktree>/.agents/skills/project-vault/SKILL.md` owns that convention: read it before you read, create, or change a vault.
+The firstmate repository itself is outside the convention and keeps its knowledge as it is.
+Before you scan the code, read `_vaults/<name>/wiki/index.md` for the app you are working on when it exists, and follow its routing; the project's own vault rules and checks win over the skill.
+When the project has no vault for that app, compile one inside this task's PR from the repository scan you do anyway to understand the code, as the skill describes; never widen that scan into a survey.
+Otherwise add or update wiki notes only for what this task taught you, inside this task's PR; there are no separate documentation sweeps.
+If this task's PR targets another owner's upstream repository, as a fork's contribution does, skip both: that PR carries no `_vaults/` content and no vault `.gitignore` block, because a fork's vault ships only in PRs to our own fork; local raw notes are still allowed.
+Cut that PR's branch from the upstream's default branch, never from the fork's main, which may already carry the vault; if you cannot, stop and report instead of opening the PR.
+Keep raw working notes only in this home's long-lived clone, under `<lab>/projects/pager/_vaults/<name>/raw/`, never inside this disposable worker copy, which is discarded at cleanup.
+Write each raw note as a new file named `<YYYY-MM-DD>-vault-ship-<topic>.md` there and never edit another worker's note, so concurrent workers never collide; the skill says how to keep that clone clean, and without that clone keep no raw notes.
+
+The vault is where project knowledge goes; a project `AGENTS.md` at most points to the vault index.
+If `AGENTS.md` or `CLAUDE.md` already exists, or this task adds that vault pointer, run `<worktree>/bin/fm-ensure-agents-md.sh .` in the worktree.
+Record in `AGENTS.md` only what is useful to almost every future session.
+For anything the codebase already shows, prefer a pointer to the authoritative file, command, or doc over copying the detail.
+If you touch a project `AGENTS.md`, follow `<worktree>/bin/fm-ensure-agents-md.sh`'s self-governance contract in the same pass.
+Keep it proportionate: skip `AGENTS.md` edits for trivial tasks that produced no durable project knowledge.
+
+
+### generated data/vault-scout/brief.md: Project knowledge section
+# Project knowledge
+Project knowledge lives in this project's own repository as a vault, and `<worktree>/.agents/skills/project-vault/SKILL.md` owns that convention: read it before you read, create, or change a vault.
+The firstmate repository itself is outside the convention and keeps its knowledge as it is.
+Before you scan the code, read `_vaults/<name>/wiki/index.md` for the app you are working on when it exists, and follow its routing; the project's own vault rules and checks win over the skill.
+A scout opens no PR, so it compiles no wiki notes: put what the vault lacked or had wrong into the report as proposed wiki notes with their file:line citations, and a later ship task, including a promotion of this one, compiles them in its PR.
+Keep raw working notes only in this home's long-lived clone, under `<lab>/projects/pager/_vaults/<name>/raw/`, never inside this disposable worker copy, which is discarded at cleanup.
+Write each raw note as a new file named `<YYYY-MM-DD>-vault-scout-<topic>.md` there and never edit another worker's note, so concurrent workers never collide; the skill says how to keep that clone clean, and without that clone keep no raw notes.
+
+
+### boundary: a ship brief with no delivery mode is refused and writes nothing
+$ bin/fm-brief.sh vault-nomode pager; echo "rc=$?"; ls <lab>/data | tr '\n' ' '
+error: ship briefs require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the captain's instruction and the project's registered posture in data/projects.md
+rc=1
+vault-scout vault-ship [exit 0]
+
+## Vault .gitignore block from the project-vault skill, consumed by real git in the disposable project
+$ cat <lab>/projects/pager/.gitignore   # block copied from the skill, <name> = pager
+# pager knowledge vault: track only the compiled wiki subtree.
+_vaults/*
+!_vaults/pager
+_vaults/pager/*
+!_vaults/pager/wiki
+[exit 0]
+
+$ cd <lab>/projects/pager && git status --porcelain -uall
+?? .gitignore
+?? _vaults/pager/wiki/index.md
+[exit 0]
+
+$ cd <lab>/projects/pager && git check-ignore -v _vaults/pager/raw/2026-12-01-vault-ship-note.md _vaults/pager/loose.md _vaults/other/stray.md
+.gitignore:4:_vaults/pager/*	_vaults/pager/raw/2026-12-01-vault-ship-note.md
+.gitignore:4:_vaults/pager/*	_vaults/pager/loose.md
+.gitignore:2:_vaults/*	_vaults/other/stray.md
+[exit 0]
+
+$ cd <lab>/projects/pager && git check-ignore -v _vaults/pager/wiki/index.md   # exit 1 = not ignored, so the wiki is tracked
+[exit 1]
+
+## bin/fm-ensure-agents-md.sh in the project
+$ cd <lab>/projects/pager && <worktree>/bin/fm-ensure-agents-md.sh . && ls AGENTS.md CLAUDE.md && grep -n _vaults AGENTS.md
+created: AGENTS.md and CLAUDE.md @AGENTS.md pointer in <lab>/projects/pager
+AGENTS.md
+CLAUDE.md
+5:- Keep project knowledge in the project's vault under `_vaults/` and point to its wiki index from here rather than copying it.
+[exit 0]
+
