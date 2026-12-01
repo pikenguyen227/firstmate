@@ -1,0 +1,2 @@
+ok - sweep: a respawned secondmate and any in-pane restart run in the mate's own home
+exit=0

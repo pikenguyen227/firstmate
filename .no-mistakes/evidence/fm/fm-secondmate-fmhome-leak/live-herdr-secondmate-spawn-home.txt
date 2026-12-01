@@ -1,0 +1,52 @@
+world=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH
+session=fm-lab-fmhome-63448-16025
+===== CASE HEAD/ambient: fm-spawn.sh --secondmate smh1 (launch-env-allowlist: absent) =====
+parent home (pane shell's inherited FM_HOME): /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+secondmate home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh1
+fm-spawn exit=0
+meta: kind=secondmate backend=herdr herdr_pane_id=w1:p2 home=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh1 
+--- pane w1:p2 capture (FM_HOME lines) ---
+AGENT_STARTED_WITH_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh1
+PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh1
+RESTARTED_AGENT_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh1
+RESULT HEAD/ambient agent: secondmate home (OK)
+RESULT HEAD/ambient pane-shell: secondmate home (OK)
+RESULT HEAD/ambient restarted-agent: secondmate home (OK)
+===== CASE HEAD/allowlist: fm-spawn.sh --secondmate smh2 (launch-env-allowlist: allowlist) =====
+parent home (pane shell's inherited FM_HOME): /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+secondmate home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh2
+fm-spawn exit=0
+meta: kind=secondmate backend=herdr herdr_pane_id=w2:p2 home=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh2 
+--- pane w2:p2 capture (FM_HOME lines) ---
+AGENT_STARTED_WITH_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh2
+PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh2
+RESTARTED_AGENT_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smh2
+RESULT HEAD/allowlist agent: secondmate home (OK)
+RESULT HEAD/allowlist pane-shell: secondmate home (OK)
+RESULT HEAD/allowlist restarted-agent: secondmate home (OK)
+===== CASE BASE-40c51c9f/ambient: fm-spawn.sh --secondmate smb1 (launch-env-allowlist: absent) =====
+parent home (pane shell's inherited FM_HOME): /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+secondmate home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb1
+fm-spawn exit=0
+meta: kind=secondmate backend=herdr herdr_pane_id=w3:p2 home=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb1 
+--- pane w3:p2 capture (FM_HOME lines) ---
+AGENT_STARTED_WITH_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb1
+PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+RESTARTED_AGENT_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+RESULT BASE-40c51c9f/ambient agent: secondmate home (OK)
+RESULT BASE-40c51c9f/ambient pane-shell: PARENT home (LEAK)
+RESULT BASE-40c51c9f/ambient restarted-agent: PARENT home (LEAK)
+===== CASE BASE-40c51c9f/allowlist: fm-spawn.sh --secondmate smb2 (launch-env-allowlist: allowlist) =====
+parent home (pane shell's inherited FM_HOME): /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+secondmate home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb2
+fm-spawn exit=0
+meta: kind=secondmate backend=herdr herdr_pane_id=w4:p2 home=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb2 
+--- pane w4:p2 capture (FM_HOME lines) ---
+AGENT_STARTED_WITH_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/mate-smb2
+PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+RESTARTED_AGENT_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH/parent
+RESULT BASE-40c51c9f/allowlist agent: secondmate home (OK)
+RESULT BASE-40c51c9f/allowlist pane-shell: PARENT home (LEAK)
+RESULT BASE-40c51c9f/allowlist restarted-agent: PARENT home (LEAK)
+teardown: ok
+lab home removed: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.NVbCmH

@@ -1,0 +1,2 @@
+ok - T3c a restarted or freshly started mate, and any in-pane restart, run in the mate's own home
+exit=0

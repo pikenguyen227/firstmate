@@ -1,0 +1,40 @@
+world=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536
+session=fm-lab-fmhome-1133-18116
+===== CASE HEAD-relaunch: secondmate smr1, pane left in the incident state, then fm-control.sh relaunch =====
+parent home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/parent
+secondmate home: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1
+initial (base) fm-spawn exit=0
+--- pane capture with the base-launched codex secondmate (last 6 non-empty lines) ---
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. Folder settings
+  can run code automatically, even without a model request. Continue only if you trust these files. Your trust
+  decision will be saved.
+› 1. Trust and continue
+  2. Back to Agent Command Center
+  enter continue · esc back
+fm-control.sh smr1 relaunch exit=0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/parent
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/parent
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+warning: secondmate smr1 sync skipped before launch: primary default-branch commit cannot be resolved
+SECONDMATE_SYNC: TYPESAFE_API_KEY skipped
+relaunched smr1 harness=codex from=codex model=default effort=default backend=herdr endpoint=fm-lab-fmhome-1133-18116:w1:p2 worktree=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1
+meta after relaunch: harness=codex kind=secondmate backend=herdr home=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1 
+--- pane process-info while the relaunched agent runs ---
+--- pane capture while relaunched agent runs (last 12 non-empty lines) ---
+  Folder access
+  /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. Folder settings
+  can run code automatically, even without a model request. Continue only if you trust these files. Your trust
+  decision will be saved.
+› 1. Trust and continue
+  2. Back to Agent Command Center
+  enter continue · esc back
+--- pane FM_HOME lines ---
+BEFORE_RELAUNCH_PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/parent
+AFTER_RELAUNCH_PANE_SHELL_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1
+RESTARTED_AGENT_FM_HOME=/private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536/mate-smr1
+RESULT HEAD-relaunch BEFORE_RELAUNCH_PANE_SHELL_FM_HOME: PARENT home
+RESULT HEAD-relaunch AFTER_RELAUNCH_PANE_SHELL_FM_HOME: secondmate home
+RESULT HEAD-relaunch RESTARTED_AGENT_FM_HOME: secondmate home
+teardown: ok
+lab home removed: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.ted536

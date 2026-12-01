@@ -1,0 +1,6 @@
+ok - a fresh secondmate spawn runs its agent, and any in-pane restart, in the secondmate's own home (absent)
+ok - a secondmate's crewmate runs in the secondmate's home, not the main home its pane names (absent)
+ok - a fresh secondmate spawn runs its agent, and any in-pane restart, in the secondmate's own home (allowlist)
+ok - a secondmate's crewmate runs in the secondmate's home, not the main home its pane names (allowlist)
+bash tests/fm-secondmate-launch-home.test.sh  3.86s user 6.23s system 40% cpu 24.848 total
+exit=0
