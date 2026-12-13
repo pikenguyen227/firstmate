@@ -1515,6 +1515,14 @@ fm_recovery_marker_handover_restore() {  # <marker> <snapshot-token> <snapshot-s
 # than the dead holder's pid-start inside the directory. Hex keeps the same
 # start-time identity portable in filenames. Legacy names and unavailable
 # probes keep the PID-only answer; only a proven mismatch permits takeover.
+# True once a link whose owner directory is missing is older than the
+# mid-acquire freshness window. The link's own mtime is read, never its target.
+fm_lock_orphan_link_stale() {  # <link>
+  local stale_after=$FM_LOCK_STALE_AFTER
+  [ "$stale_after" -lt 2 ] && stale_after=2
+  [ "$(fm_path_age "$1")" -ge "$stale_after" ]
+}
+
 fm_lock_reap_dead_link() {
   local lockdir=$1 owner pid token tomb current reaper recorded start
   if [ -d "$lockdir" ] && [ ! -L "$lockdir" ]; then
@@ -1547,7 +1555,18 @@ fm_lock_reap_dead_link() {
       fi
       token=$tomb
     done
-    [ -n "$token" ] || return 1
+    if [ -z "$token" ]; then
+      # An orphaned link: its owner directory is gone and no reaper left a
+      # tombstone. A holder keeps its owner directory until after it unlinks,
+      # and a reaper tombstones the owner before it unlinks, so no live holder
+      # or reaper can be behind this shape once it outlives the mid-acquire
+      # window. Left alone it refuses every acquirer forever.
+      fm_lock_orphan_link_stale "$lockdir" || return 1
+      if fm_lock_points_to_owner "$lockdir" "$owner"; then
+        rm -f "$lockdir" 2>/dev/null || return 1
+      fi
+      return 0
+    fi
   fi
   tomb="$owner.reaped.$current"
   start=$(fm_pid_start_time "$current" 2>/dev/null || true)
