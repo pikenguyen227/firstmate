@@ -3519,8 +3519,8 @@ On every cycle, the watcher's `reconcile`:
 - Restarts a source whose owner is gone.
 - Stops this home's runner if its registration disappeared unexpectedly.
 
-The watcher bounds each `reconcile` to `FM_CHECK_TIMEOUT` plus the launch-confirm window, because it waits on machine-wide source locks every home shares.
-A cut is written to the triage log and the cycle continues, so one wedged lock cannot stop the watcher's beacon or wake delivery.
+The watcher bounds each `reconcile` to `FM_CHECK_TIMEOUT` plus `FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS`, because it waits on machine-wide source locks every home shares.
+A cut is written to `state/.watch-triage.log` and the cycle continues, so one wedged lock cannot stop the watcher's beacon or wake delivery.
 
 In supported steady state, a home with no registered source runs nothing, generates no state, and keeps its ordinary cadence.
 
