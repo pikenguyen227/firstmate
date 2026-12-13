@@ -776,6 +776,43 @@ SH
   pass "dead steal owner is reclaimed once without a nested steal marker"
 }
 
+# A steal link whose owner directory vanished with no reaper tombstone was found
+# wedging a machine-wide process-event source lock: every acquirer spun forever,
+# and the watcher's reconcile step with it. Once older than the mid-acquire
+# window it is reclaimed; while fresh it is still respected.
+test_lock_reclaims_orphaned_steal_link() {
+  local dir state lockdir rc
+  dir=$(make_case lock-orphaned-steal-link)
+  state="$dir/state"
+  lockdir="$state/.contend.lock"
+  ln -s "$lockdir.steal.owner.gone" "$lockdir.steal"
+
+  # A wide window keeps "fresh" true on a loaded host, where one attempt alone
+  # can take longer than the 2s default.
+  rc=0
+  FM_STATE_OVERRIDE="$state" FM_LOCK_STALE_AFTER=60 bash -c '
+    . "$1"
+    fm_lock_try_acquire "$2" || exit 8
+    fm_lock_release "$2"
+  ' _ "$LIB" "$lockdir" || rc=$?
+  [ "$rc" -eq 8 ] || fail "a fresh orphaned steal link was not respected (rc=$rc)"
+  [ -L "$lockdir.steal" ] || fail "a fresh orphaned steal link was removed"
+
+  touch -h -t 202001010000 "$lockdir.steal" \
+    || fail "could not age the orphaned steal link"
+  rc=0
+  FM_STATE_OVERRIDE="$state" perl -e 'alarm shift; exec @ARGV' 10 bash -c '
+    . "$1"
+    fm_lock_acquire_wait "$2" || exit 8
+    [ "$(cat "$2/pid")" = "$$" ] || exit 9
+    fm_lock_release "$2"
+  ' _ "$LIB" "$lockdir" || rc=$?
+  [ "$rc" -eq 0 ] || fail "an aged orphaned steal link kept the lock unacquirable (rc=$rc)"
+  [ ! -e "$lockdir.steal" ] && [ ! -L "$lockdir.steal" ] \
+    || fail "the orphaned steal link remained after the lock was reclaimed"
+  pass "an aged orphaned steal link is reclaimed instead of blocking every acquirer"
+}
+
 test_lock_recovers_dead_nested_steal_chain() {
   local dir state lockdir rc marker
   dir=$(make_case lock-dead-nested-steal-chain)
@@ -933,16 +970,24 @@ test_lock_steal_reap_cannot_remove_successor() {
   # The host's own rm path, not a hardcoded /bin/rm: on a host that keeps only
   # sh in /bin (NixOS) the fixture's shim would exec a path that does not exist.
   real_rm=$(command -v rm)
-  if [ "$shape" = directory ]; then
-    mkdir "$steal"
-    trigger=./watcher-path
-  else
-    leave_dead_link_locks "$state" "$steal"
-    trigger=$steal
-  fi
+  case "$shape" in
+    directory)
+      mkdir "$steal"
+      trigger=./watcher-path
+      ;;
+    orphan)
+      ln -s "$steal.owner.gone" "$steal"
+      touch -h -t 202001010000 "$steal" || fail "could not age the orphaned steal link"
+      trigger=$steal
+      ;;
+    *)
+      leave_dead_link_locks "$state" "$steal"
+      trigger=$steal
+      ;;
+  esac
   # The killed fixture owner may have its PID reused during a loaded serial
   # shard. Pin a verified-dead PID so the race exercises reaping, not liveness.
-  printf '%s\n' "$(dead_pid)" > "$steal/pid"
+  [ "$shape" = orphan ] || printf '%s\n' "$(dead_pid)" > "$steal/pid"
   cat > "$fakebin/rm" <<'SH'
 #!/usr/bin/env bash
 triggered=0
@@ -990,6 +1035,10 @@ SH
 
 test_lock_directory_reap_cannot_remove_successor() {
   test_lock_steal_reap_cannot_remove_successor directory
+}
+
+test_lock_orphan_reap_cannot_remove_successor() {
+  test_lock_steal_reap_cannot_remove_successor orphan
 }
 
 test_lock_stale_steal_single_winner_under_concurrency() {
@@ -3092,9 +3141,11 @@ test_lock_single_winner_under_concurrency
 test_lock_steals_dead_pid_lock
 test_lock_stale_steal_single_winner_under_concurrency
 test_lock_reclaims_dead_steal_owner_without_nested_markers
+test_lock_reclaims_orphaned_steal_link
 test_lock_recovers_dead_nested_steal_chain
 test_lock_steal_reap_cannot_remove_successor
 test_lock_directory_reap_cannot_remove_successor
+test_lock_orphan_reap_cannot_remove_successor
 test_lock_reclaims_self_held_steal_mutex
 test_lock_resumes_own_interrupted_steal_reap
 test_lock_live_steal_mutex_is_not_reclaimed

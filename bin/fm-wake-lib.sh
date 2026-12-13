@@ -1503,6 +1503,14 @@ fm_recovery_marker_handover_restore() {  # <marker> <snapshot-token> <snapshot-s
   fm_recovery_transition "$1" handover-restore "$2" "$3"
 }
 
+# True once a link whose owner directory is missing is older than the
+# mid-acquire freshness window. The link's own mtime is read, never its target.
+fm_lock_orphan_link_stale() {  # <link>
+  local stale_after=$FM_LOCK_STALE_AFTER
+  [ "$stale_after" -lt 2 ] && stale_after=2
+  [ "$(fm_path_age "$1")" -ge "$stale_after" ]
+}
+
 # fm_lock_reap_dead_link <lockdir>
 # Remove a dead real-directory lock, or a link lock without a nested mutex.
 # For links, renaming the
@@ -1515,8 +1523,10 @@ fm_recovery_marker_handover_restore() {  # <marker> <snapshot-token> <snapshot-s
 # than the dead holder's pid-start inside the directory. Hex keeps the same
 # start-time identity portable in filenames. Legacy names and unavailable
 # probes keep the PID-only answer; only a proven mismatch permits takeover.
+# An orphaned link has no owner to rename: its reaper creates its tombstone
+# and then defers to any other tombstone, so at most one reaper proceeds.
 fm_lock_reap_dead_link() {
-  local lockdir=$1 owner pid token tomb current reaper recorded start
+  local lockdir=$1 owner pid token tomb current reaper recorded start other
   if [ -d "$lockdir" ] && [ ! -L "$lockdir" ]; then
     fm_lock_remove_path "$lockdir" stale
     return
@@ -1547,7 +1557,14 @@ fm_lock_reap_dead_link() {
       fi
       token=$tomb
     done
-    [ -n "$token" ] || return 1
+    if [ -z "$token" ]; then
+      # An orphaned link: its owner directory is gone and no reaper left a
+      # tombstone. A holder keeps its owner directory until after it unlinks,
+      # and a reaper tombstones the owner before it unlinks, so no live holder
+      # or reaper can be behind this shape once it outlives the mid-acquire
+      # window. Left alone it refuses every acquirer forever.
+      fm_lock_orphan_link_stale "$lockdir" || return 1
+    fi
   fi
   tomb="$owner.reaped.$current"
   start=$(fm_pid_start_time "$current" 2>/dev/null || true)
@@ -1555,7 +1572,15 @@ fm_lock_reap_dead_link() {
     start=$(printf '%s' "$start" | od -An -v -tx1 | tr -d '[:space:]')
     tomb="$tomb.start-$start"
   fi
-  if [ "$token" != "$tomb" ]; then
+  if [ -z "$token" ]; then
+    mkdir -- "$tomb" 2>/dev/null || return 1
+    for other in "$owner".reaped.*; do
+      if [ "$other" != "$tomb" ] && [ -d "$other" ]; then
+        rmdir -- "$tomb" 2>/dev/null || true
+        return 1
+      fi
+    done
+  elif [ "$token" != "$tomb" ]; then
     mv -- "$token" "$tomb" 2>/dev/null || return 1
   fi
   if fm_lock_points_to_owner "$lockdir" "$owner"; then

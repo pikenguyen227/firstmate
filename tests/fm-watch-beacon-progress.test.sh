@@ -175,7 +175,55 @@ test_zero_checkpoint_uses_default() {
   pass "zero checkpoint preserves cycle-top-only beacon writes"
 }
 
+# The process-event reconcile step waits on machine-wide source locks other
+# homes share. A live holder that never lets go once left a busy home's watcher
+# beating for hours without reaching its signal scan. The step is bounded now:
+# the watcher logs the cut, keeps beating, and still delivers a done: wake.
+test_wedged_procevent_reconcile_is_bounded() {
+  local dir state claims id holder i
+  dir=$(make_case wedged-procevent-reconcile)
+  state="$dir/state"
+  claims="$dir/claims"
+  id=lavish-0123456789abcdef
+  mkdir -p "$state/procevent" "$claims"
+  printf 'foreign claim\n' > "$claims/$id.claim"
+  FM_PROCEVENT_CLAIM_ROOT="$claims" FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1/bin/fm-pr-lib.sh"
+    . "$1/bin/fm-wake-lib.sh"
+    . "$1/bin/fm-procevent-lib.sh"
+    fm_procevent_source_lock_acquire "$2" || exit 7
+    exec sleep 120
+  ' _ "$ROOT" "$id" >/dev/null 2>&1 &
+  holder=$!
+  i=0
+  while [ "$i" -lt 250 ] && [ ! -s "$claims/$id.lock/pid" ]; do sleep 0.02; i=$((i + 1)); done
+  [ -s "$claims/$id.lock/pid" ] || { kill "$holder" 2>/dev/null; fail "the live source-lock holder never published"; }
+
+  FM_PROCEVENT_CLAIM_ROOT="$claims" FM_STATE_OVERRIDE="$state" \
+    FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
+    FM_SECONDMATE_LIVENESS_SECS=99999999 FM_CHECK_TIMEOUT=2 FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=1 \
+    FM_WATCHER_CHECKPOINT_SECS=1 "$WATCH" > "$dir/watch.out" 2>&1 &
+  CASE_PID=$!
+  CASE_DIR=$dir
+  printf 'done: synthetic completion\n' > "$state/demo.status"
+  i=0
+  while [ "$i" -lt 60 ] && kill -0 "$CASE_PID" 2>/dev/null; do sleep 0.5; i=$((i + 1)); done
+  if kill -0 "$CASE_PID" 2>/dev/null; then
+    stop_case
+    kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+    fail "a wedged process-event reconcile kept the watcher from delivering a done: wake for 30s"
+  fi
+  wait "$CASE_PID" 2>/dev/null || true
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+  grep -q 'signal:.*demo.status' "$dir/watch.out" \
+    || fail "the watcher exited without the done: wake: $(cat "$dir/watch.out")"
+  grep -q 'process-event reconcile timed out' "$state/.watch-triage.log" 2>/dev/null \
+    || fail "the bounded reconcile cut was not logged, so the case did not exercise the wedge"
+  pass "a wedged process-event reconcile is cut and the watcher still delivers its wake"
+}
+
 test_slow_cycle_keeps_beacon_fresh
 test_wedged_step_still_reads_down
+test_wedged_procevent_reconcile_is_bounded
 test_zero_checkpoint_uses_default
 printf 'ok - all watcher beacon progress tests passed\n'

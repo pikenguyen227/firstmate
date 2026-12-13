@@ -3966,10 +3966,17 @@ fi
 # message shape is reconcile's own, so the operator reads one refusal in both
 # places. The refusal goes to stdout because bin/fm-watch-arm.sh relays the
 # child's stdout and recognises `watcher: FAILED` as the typed failure line.
-if ! fm_procevent_launch_confirm_seconds >/dev/null; then
+if ! PROCEVENT_CONFIRM_SECONDS=$(fm_procevent_launch_confirm_seconds); then
   echo "watcher: FAILED - FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS must be whole seconds from $FM_PROCEVENT_LAUNCH_CONFIRM_MIN_SECONDS to $FM_PROCEVENT_LAUNCH_CONFIRM_MAX_SECONDS"
   exit 1
 fi
+# The reconcile bound below adds this window to the check bound, so a launch it
+# is still confirming is never cut early.
+PROCEVENT_RECONCILE_TIMEOUT=$CHECK_TIMEOUT
+case "$CHECK_TIMEOUT" in
+  ''|*[!0-9]*) ;;
+  *) PROCEVENT_RECONCILE_TIMEOUT=$((10#$CHECK_TIMEOUT + 10#$PROCEVENT_CONFIRM_SECONDS)) ;;
+esac
 
 # observe_stale_holder <pid>: watch a live lock holder whose beacon is stale
 # for up to WATCHER_STALE_OBSERVE seconds. Sets STALE_OBSERVE_OUTCOME to
@@ -4508,8 +4515,13 @@ while :; do
   # each registered source has its own child blocking on that source, and this
   # only republishes results already captured durably and restarts a source
   # whose owner is gone. It is a no-op with nothing registered.
+  # Reconcile waits on machine-wide source locks that other homes share, so it
+  # runs bounded: one wedged lock costs a logged cut, never every later step of
+  # every cycle.
   if [ -d "$STATE/procevent" ]; then
-    FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-procevent.sh" reconcile >/dev/null 2>&1 || true
+    CHECK_TIMEOUT=$PROCEVENT_RECONCILE_TIMEOUT FM_HOME="$FM_HOME" \
+      run_check_capture "$SCRIPT_DIR/fm-procevent.sh" reconcile || true
+    [ -z "$FM_CHECK_CUT" ] || triage_log "process-event reconcile $FM_CHECK_CUT; continuing the cycle"
     watcher_checkpoint
   fi
   # Then deliver any queued-but-unsurfaced result, including one a runner
