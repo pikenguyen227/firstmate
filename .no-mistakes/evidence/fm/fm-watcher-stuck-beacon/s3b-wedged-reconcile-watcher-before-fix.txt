@@ -1,0 +1,83 @@
+=== [before-fix-8632d70c] watcher armed via /var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T//fm-base.u80amw/bin/fm-watch-arm.sh in lab /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.alYjly; FM_CHECK_TIMEOUT=3 FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=2 (reconcile bound 5s) FM_WATCHER_CHECKPOINT_SECS=1 FM_GUARD_GRACE=15; wedge=yes
+live process pid=29594 holds the shared source lock /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.alYjly/claims/lavish-0123456789abcdef.lock (lock pid file: 29594)
+t=0s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=2s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=3s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=5s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=6s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=8s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=10s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=11s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=13s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=14s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=16s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+t=17s beacon_age=6s reconcile_cuts_logged=0 arm_alive=yes
+t=19s beacon_age=8s reconcile_cuts_logged=0 arm_alive=yes
+t=20s beacon_age=9s reconcile_cuts_logged=0 arm_alive=yes
+t=21s beacon_age=10s reconcile_cuts_logged=0 arm_alive=yes
+t=23s beacon_age=12s reconcile_cuts_logged=0 arm_alive=yes
+t=24s beacon_age=13s reconcile_cuts_logged=0 arm_alive=yes
+t=26s beacon_age=15s reconcile_cuts_logged=0 arm_alive=yes
+t=27s beacon_age=16s reconcile_cuts_logged=0 arm_alive=yes
+t=29s beacon_age=18s reconcile_cuts_logged=0 arm_alive=yes
+--- t=29s operator-facing bin/fm-guard.sh output during the wedge (empty = supervision healthy):
+    ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ●  WATCHER DOWN - SUPERVISION IS OFF
+    ●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: 19s ago, grace 15s).
+    ●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+    ●  This is a supervision warning only; the guarded operation WILL still run.
+    ●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.
+    ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+--- (end guard output)
+t=38s beacon_age=27s reconcile_cuts_logged=0 arm_alive=yes
+--- t=38s worker wrote 'done: synthetic completion' to state/demo.status
+t=40s beacon_age=29s reconcile_cuts_logged=0 arm_alive=yes
+t=41s beacon_age=30s reconcile_cuts_logged=0 arm_alive=yes
+t=43s beacon_age=32s reconcile_cuts_logged=0 arm_alive=yes
+t=44s beacon_age=33s reconcile_cuts_logged=0 arm_alive=yes
+t=46s beacon_age=35s reconcile_cuts_logged=0 arm_alive=yes
+t=47s beacon_age=36s reconcile_cuts_logged=0 arm_alive=yes
+t=49s beacon_age=38s reconcile_cuts_logged=0 arm_alive=yes
+t=50s beacon_age=39s reconcile_cuts_logged=0 arm_alive=yes
+t=52s beacon_age=41s reconcile_cuts_logged=0 arm_alive=yes
+t=53s beacon_age=42s reconcile_cuts_logged=0 arm_alive=yes
+t=55s beacon_age=44s reconcile_cuts_logged=0 arm_alive=yes
+t=56s beacon_age=45s reconcile_cuts_logged=0 arm_alive=yes
+t=57s beacon_age=46s reconcile_cuts_logged=0 arm_alive=yes
+t=59s beacon_age=48s reconcile_cuts_logged=0 arm_alive=yes
+t=60s beacon_age=49s reconcile_cuts_logged=0 arm_alive=yes
+t=61s beacon_age=50s reconcile_cuts_logged=0 arm_alive=yes
+t=62s beacon_age=51s reconcile_cuts_logged=0 arm_alive=yes
+t=64s beacon_age=53s reconcile_cuts_logged=0 arm_alive=yes
+t=65s beacon_age=54s reconcile_cuts_logged=0 arm_alive=yes
+t=66s beacon_age=55s reconcile_cuts_logged=0 arm_alive=yes
+t=67s beacon_age=56s reconcile_cuts_logged=0 arm_alive=yes
+t=68s beacon_age=57s reconcile_cuts_logged=0 arm_alive=yes
+t=70s beacon_age=59s reconcile_cuts_logged=0 arm_alive=yes
+t=71s beacon_age=60s reconcile_cuts_logged=0 arm_alive=yes
+t=72s beacon_age=61s reconcile_cuts_logged=0 arm_alive=yes
+t=73s beacon_age=62s reconcile_cuts_logged=0 arm_alive=yes
+t=75s beacon_age=64s reconcile_cuts_logged=0 arm_alive=yes
+t=76s beacon_age=65s reconcile_cuts_logged=0 arm_alive=yes
+t=77s beacon_age=66s reconcile_cuts_logged=0 arm_alive=yes
+t=78s beacon_age=67s reconcile_cuts_logged=0 arm_alive=yes
+t=80s beacon_age=69s reconcile_cuts_logged=0 arm_alive=yes
+t=81s beacon_age=70s reconcile_cuts_logged=0 arm_alive=yes
+t=82s beacon_age=71s reconcile_cuts_logged=0 arm_alive=yes
+t=83s beacon_age=72s reconcile_cuts_logged=0 arm_alive=yes
+t=85s beacon_age=74s reconcile_cuts_logged=0 arm_alive=yes
+t=86s beacon_age=75s reconcile_cuts_logged=0 arm_alive=yes
+t=87s beacon_age=76s reconcile_cuts_logged=0 arm_alive=yes
+t=88s beacon_age=77s reconcile_cuts_logged=0 arm_alive=yes
+t=90s beacon_age=79s reconcile_cuts_logged=0 arm_alive=yes
+--- t=90s GAVE UP: no wake delivered 60s after the done: write
+--- RESULT: no wake delivered
+--- max beacon age observed while the watcher ran: 79s (guard grace 15s)
+--- fm-watch-arm.sh output:
+    watcher: started pid=39063 (beacon fresh)
+--- state/.watch-triage.log:
+    (none)
+--- state/.watch-deliveries.log:
+    (none)
+--- state/.watch-cycle-exits.log:
+    arm_pid=36225	watcher_pid=39063	origin=started	started_at=1797162028	ended_at=1797162117	exit_code=143	signal=TERM	reason=arm-interrupted	beacon_age=79	lock_before=pid:39063|identity:Sun Dec 13 11:40:28 2026     bash /var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-base.u80amw/bin/fm-watch.sh	lock_after=pid:39063|identity:Sun Dec 13 11:40:28 2026     bash /var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-base.u80amw/bin/fm-watch.sh	successor=none

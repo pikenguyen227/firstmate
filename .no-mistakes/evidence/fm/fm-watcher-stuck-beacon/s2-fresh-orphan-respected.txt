@@ -1,0 +1,8 @@
+=== fresh orphaned steal link vs real bin/fm-procevent.sh reconcile, FM_LOCK_STALE_AFTER=10 ===
+link created at t=0 (epoch 1797161783)
+t=3s: reconcile still running, fresh orphaned link still present (respected)
+t=6s: reconcile still running, fresh orphaned link still present (respected)
+t=8s: reconcile still running, fresh orphaned link still present (respected)
+reconcile exit=0 after 13s; output: reconciled: published=0 started=0 stopped=0 uncertain=1 failed=0
+orphaned link first observed gone at t=<=13s (window = 10s)
+RESULT: link reaped only after it aged past the window

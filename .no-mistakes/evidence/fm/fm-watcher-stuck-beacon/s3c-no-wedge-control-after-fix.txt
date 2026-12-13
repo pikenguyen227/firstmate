@@ -1,0 +1,47 @@
+=== [control-no-wedge-40cd8ab2] watcher armed via {run-worktree}/bin/fm-watch-arm.sh in lab /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.IXoA3P; FM_CHECK_TIMEOUT=3 FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=2 (reconcile bound 5s) FM_WATCHER_CHECKPOINT_SECS=1 FM_GUARD_GRACE=15; wedge=no
+t=0s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=2s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=4s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=5s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=8s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=9s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=11s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=13s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+t=15s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=17s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=18s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+t=19s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+t=21s beacon_age=7s reconcile_cuts_logged=0 arm_alive=yes
+t=23s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=24s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=25s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=27s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=28s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+--- t=28s operator-facing bin/fm-guard.sh output during the wedge (empty = supervision healthy):
+--- (end guard output)
+t=34s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+--- t=34s worker wrote 'done: synthetic completion' to state/demo.status
+t=36s beacon_age=6s reconcile_cuts_logged=0 arm_alive=yes
+t=37s beacon_age=7s reconcile_cuts_logged=0 arm_alive=yes
+t=39s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=40s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=42s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+t=43s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+t=44s beacon_age=6s reconcile_cuts_logged=0 arm_alive=yes
+t=46s beacon_age=8s reconcile_cuts_logged=0 arm_alive=yes
+t=47s beacon_age=9s reconcile_cuts_logged=0 arm_alive=yes
+t=48s beacon_age=10s reconcile_cuts_logged=0 arm_alive=yes
+t=50s beacon_age=12s reconcile_cuts_logged=0 arm_alive=yes
+t=51s beacon_age=13s reconcile_cuts_logged=0 arm_alive=yes
+t=53s beacon_age=15s reconcile_cuts_logged=0 arm_alive=no
+--- RESULT: wake delivered 19s after the done: write
+--- max beacon age observed while the watcher ran: 15s (guard grace 15s)
+--- fm-watch-arm.sh output:
+    watcher: started pid=33899 (beacon fresh)
+    signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.IXoA3P/state/demo.status
+--- state/.watch-triage.log:
+    (none)
+--- state/.watch-deliveries.log:
+    33899	Sun Dec 13 11:40:26 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.IXoA3P/state/demo.status
+--- state/.watch-cycle-exits.log:
+    arm_pid=29597	watcher_pid=33899	origin=started	started_at=1797162027	ended_at=1797162075	exit_code=0	signal=none	reason=actionable-signal	beacon_age=12	lock_before=pid:33899|identity:Sun Dec 13 11:40:26 2026     bash {run-worktree}/bin/fm-watch.sh	lock_after=pid:none|identity:none	successor=none

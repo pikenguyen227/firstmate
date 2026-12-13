@@ -1,0 +1,53 @@
+=== [after-fix-40cd8ab2] watcher armed via {run-worktree}/bin/fm-watch-arm.sh in lab /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.la49lP; FM_CHECK_TIMEOUT=30 FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=2 FM_WATCHER_CHECKPOINT_SECS=1 FM_GUARD_GRACE=15; wedge=orphan
+planted orphaned steal link (owner dir missing, no tombstone, mtime 2020): lavish-0123456789abcdef.lock.steal.owner.gone
+t=0s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=2s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=3s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=5s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=6s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=7s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=9s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=10s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=12s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+t=13s beacon_age=6s reconcile_cuts_logged=0 arm_alive=yes
+t=15s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=17s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=18s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=19s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+t=21s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=22s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=24s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=25s beacon_age=2s reconcile_cuts_logged=0 arm_alive=yes
+t=28s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+--- t=28s operator-facing bin/fm-guard.sh output during the wedge (empty = supervision healthy):
+--- (end guard output)
+t=33s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+--- t=33s worker wrote 'done: synthetic completion' to state/demo.status
+t=34s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=37s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=38s beacon_age=4s reconcile_cuts_logged=0 arm_alive=yes
+t=40s beacon_age=6s reconcile_cuts_logged=0 arm_alive=yes
+t=42s beacon_age=8s reconcile_cuts_logged=0 arm_alive=yes
+t=43s beacon_age=9s reconcile_cuts_logged=0 arm_alive=yes
+t=45s beacon_age=11s reconcile_cuts_logged=0 arm_alive=yes
+t=47s beacon_age=13s reconcile_cuts_logged=0 arm_alive=yes
+t=48s beacon_age=14s reconcile_cuts_logged=0 arm_alive=yes
+t=50s beacon_age=16s reconcile_cuts_logged=0 arm_alive=yes
+t=51s beacon_age=17s reconcile_cuts_logged=0 arm_alive=yes
+t=53s beacon_age=19s reconcile_cuts_logged=0 arm_alive=yes
+t=54s beacon_age=20s reconcile_cuts_logged=0 arm_alive=no
+--- RESULT: wake delivered 21s after the done: write
+--- max beacon age observed while the watcher ran: 20s (guard grace 15s)
+--- fm-watch-arm.sh output:
+    watcher: started pid=99789 (beacon fresh)
+    signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.la49lP/state/demo.status
+--- state/.watch-triage.log:
+    (none)
+--- state/.watch-deliveries.log:
+    99789	Sun Dec 13 11:42:48 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.la49lP/state/demo.status
+--- state/.watch-cycle-exits.log:
+    arm_pid=97268	watcher_pid=99789	origin=started	started_at=1797162168	ended_at=1797162219	exit_code=0	signal=none	reason=actionable-signal	beacon_age=18	lock_before=pid:99789|identity:Sun Dec 13 11:42:48 2026     bash {run-worktree}/bin/fm-watch.sh	lock_after=pid:none|identity:none	successor=none
+--- claim root after the run:
+    drwxr-xr-x@  3 pike  staff   96 Dec 13 18:43 .
+    drwx------@ 10 pike  staff  320 Dec 13 18:42 ..
+    -rw-r--r--@  1 pike  staff   14 Dec 13 18:42 lavish-0123456789abcdef.claim

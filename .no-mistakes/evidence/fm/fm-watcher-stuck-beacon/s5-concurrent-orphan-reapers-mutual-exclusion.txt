@@ -1,0 +1,26 @@
+=== 8 concurrent processes (modelling 8 homes' reconciles) acquire the same machine-wide source lock through the real fm_procevent_source_lock_acquire, starting together on an aged orphaned .steal link
+lrwxr-xr-x@ 1 pike  staff  121 Jan  1  2020 lavish-0123456789abcdef.lock.steal -> /var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T//fm-lab.UWV5s2/race/claims/lavish-0123456789abcdef.lock.steal.owner.gone
+--- all 8 finished in 24s
+proc 3 (65850): holds lock exclusively at 18:45:44
+proc 4 (65876): holds lock exclusively at 18:45:45
+proc 8 (65881): holds lock exclusively at 18:45:50
+proc 5 (65867): holds lock exclusively at 18:45:54
+proc 2 (65822): holds lock exclusively at 18:45:59
+proc 1 (65828): holds lock exclusively at 18:46:00
+proc 7 (65893): holds lock exclusively at 18:46:02
+proc 6 (65872): holds lock exclusively at 18:46:03
+--- holders: 8/8, violations: 0, failures: 0
+--- claim root after:
+drwxr-xr-x@ 6 pike  staff  192 Dec 13 18:46 .
+drwxr-xr-x@ 6 pike  staff  192 Dec 13 18:46 ..
+drwx------@ 3 pike  staff   96 Dec 13 18:45 lavish-0123456789abcdef.lock.owner.VuaGAy
+drwx------@ 4 pike  staff  128 Dec 13 18:45 lavish-0123456789abcdef.lock.owner.ablAmP
+drwx------@ 3 pike  staff   96 Dec 13 18:45 lavish-0123456789abcdef.lock.owner.kjqZDs
+drwx------@ 3 pike  staff   96 Dec 13 18:45 lavish-0123456789abcdef.lock.owner.y63iJT
+=== control: same 8 contenders, clean lock (no orphaned link)
+holders: 8/8, violations: 0
+claim root after:
+drwxr-xr-x@ 4 pike  staff  128 Dec 13 18:46 .
+drwxr-xr-x@ 6 pike  staff  192 Dec 13 18:46 ..
+drwx------@ 3 pike  staff   96 Dec 13 18:46 lavish-0123456789abcdef.lock.owner.7NcJWT
+drwx------@ 3 pike  staff   96 Dec 13 18:46 lavish-0123456789abcdef.lock.owner.TiWbRE

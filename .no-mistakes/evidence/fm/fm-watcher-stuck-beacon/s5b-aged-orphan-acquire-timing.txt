@@ -1,0 +1,4 @@
+trial 1: exit=0 elapsed=2.63s link_left=no
+trial 2: exit=0 elapsed=2.31s link_left=no
+trial 3: exit=0 elapsed=3.29s link_left=no
+load: { 23.92 24.18 24.74 }

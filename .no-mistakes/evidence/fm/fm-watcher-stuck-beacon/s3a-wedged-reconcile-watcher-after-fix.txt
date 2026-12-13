@@ -1,0 +1,50 @@
+=== [after-fix-40cd8ab2] watcher armed via {run-worktree}/bin/fm-watch-arm.sh in lab /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.yoRiqD; FM_CHECK_TIMEOUT=3 FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=2 (reconcile bound 5s) FM_WATCHER_CHECKPOINT_SECS=1 FM_GUARD_GRACE=15; wedge=yes
+live process pid=29560 holds the shared source lock /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.yoRiqD/claims/lavish-0123456789abcdef.lock (lock pid file: 29560)
+t=0s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=2s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=3s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=5s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=6s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=7s beacon_age=-s reconcile_cuts_logged=0 arm_alive=yes
+t=9s beacon_age=0s reconcile_cuts_logged=0 arm_alive=yes
+t=11s beacon_age=1s reconcile_cuts_logged=0 arm_alive=yes
+t=13s beacon_age=3s reconcile_cuts_logged=0 arm_alive=yes
+t=15s beacon_age=5s reconcile_cuts_logged=0 arm_alive=yes
+t=16s beacon_age=0s reconcile_cuts_logged=1 arm_alive=yes
+t=18s beacon_age=2s reconcile_cuts_logged=1 arm_alive=yes
+t=19s beacon_age=3s reconcile_cuts_logged=1 arm_alive=yes
+t=21s beacon_age=5s reconcile_cuts_logged=1 arm_alive=yes
+t=22s beacon_age=6s reconcile_cuts_logged=1 arm_alive=yes
+t=24s beacon_age=8s reconcile_cuts_logged=1 arm_alive=yes
+t=25s beacon_age=1s reconcile_cuts_logged=1 arm_alive=yes
+t=26s beacon_age=1s reconcile_cuts_logged=1 arm_alive=yes
+t=28s beacon_age=0s reconcile_cuts_logged=1 arm_alive=yes
+--- t=28s operator-facing bin/fm-guard.sh output during the wedge (empty = supervision healthy):
+--- (end guard output)
+t=34s beacon_age=6s reconcile_cuts_logged=2 arm_alive=yes
+--- t=34s worker wrote 'done: synthetic completion' to state/demo.status
+t=35s beacon_age=1s reconcile_cuts_logged=2 arm_alive=yes
+t=37s beacon_age=3s reconcile_cuts_logged=2 arm_alive=yes
+t=38s beacon_age=4s reconcile_cuts_logged=2 arm_alive=yes
+t=40s beacon_age=1s reconcile_cuts_logged=2 arm_alive=yes
+t=41s beacon_age=2s reconcile_cuts_logged=2 arm_alive=yes
+t=42s beacon_age=3s reconcile_cuts_logged=2 arm_alive=yes
+t=44s beacon_age=5s reconcile_cuts_logged=2 arm_alive=yes
+t=46s beacon_age=7s reconcile_cuts_logged=2 arm_alive=yes
+t=47s beacon_age=8s reconcile_cuts_logged=2 arm_alive=yes
+t=49s beacon_age=10s reconcile_cuts_logged=2 arm_alive=yes
+t=50s beacon_age=11s reconcile_cuts_logged=2 arm_alive=yes
+t=51s beacon_age=12s reconcile_cuts_logged=2 arm_alive=yes
+t=52s beacon_age=13s reconcile_cuts_logged=2 arm_alive=no
+--- RESULT: wake delivered 19s after the done: write
+--- max beacon age observed while the watcher ran: 13s (guard grace 15s)
+--- fm-watch-arm.sh output:
+    watcher: started pid=39936 (beacon fresh)
+    signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.yoRiqD/state/demo.status
+--- state/.watch-triage.log:
+    [2026-12-13T18:40:43+0700] process-event reconcile timed out after 5s; continuing the cycle
+    [2026-12-13T18:41:01+0700] process-event reconcile timed out after 5s; continuing the cycle
+--- state/.watch-deliveries.log:
+    39936	Sun Dec 13 11:40:28 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/kb/v4dnb5gj6nl8pm3yy31nzw9w0000gn/T/fm-lab.yoRiqD/state/demo.status
+--- state/.watch-cycle-exits.log:
+    arm_pid=35507	watcher_pid=39936	origin=started	started_at=1797162028	ended_at=1797162078	exit_code=0	signal=none	reason=actionable-signal	beacon_age=12	lock_before=pid:39936|identity:Sun Dec 13 11:40:28 2026     bash {run-worktree}/bin/fm-watch.sh	lock_after=pid:none|identity:none	successor=none
