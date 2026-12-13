@@ -1,0 +1,14 @@
+bin/fm-spawn.sh
+  h_eb882fdf9e0ce8 5478,5630
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8c78a0f356362b301ea68e6cb9dbbdb912d0028b",
+  "prompts": {},
+  "humans": {
+    "h_eb882fdf9e0ce8": {
+      "author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
