@@ -970,16 +970,24 @@ test_lock_steal_reap_cannot_remove_successor() {
   # The host's own rm path, not a hardcoded /bin/rm: on a host that keeps only
   # sh in /bin (NixOS) the fixture's shim would exec a path that does not exist.
   real_rm=$(command -v rm)
-  if [ "$shape" = directory ]; then
-    mkdir "$steal"
-    trigger=./watcher-path
-  else
-    leave_dead_link_locks "$state" "$steal"
-    trigger=$steal
-  fi
+  case "$shape" in
+    directory)
+      mkdir "$steal"
+      trigger=./watcher-path
+      ;;
+    orphan)
+      ln -s "$steal.owner.gone" "$steal"
+      touch -h -t 202001010000 "$steal" || fail "could not age the orphaned steal link"
+      trigger=$steal
+      ;;
+    *)
+      leave_dead_link_locks "$state" "$steal"
+      trigger=$steal
+      ;;
+  esac
   # The killed fixture owner may have its PID reused during a loaded serial
   # shard. Pin a verified-dead PID so the race exercises reaping, not liveness.
-  printf '%s\n' "$(dead_pid)" > "$steal/pid"
+  [ "$shape" = orphan ] || printf '%s\n' "$(dead_pid)" > "$steal/pid"
   cat > "$fakebin/rm" <<'SH'
 #!/usr/bin/env bash
 triggered=0
@@ -1027,6 +1035,10 @@ SH
 
 test_lock_directory_reap_cannot_remove_successor() {
   test_lock_steal_reap_cannot_remove_successor directory
+}
+
+test_lock_orphan_reap_cannot_remove_successor() {
+  test_lock_steal_reap_cannot_remove_successor orphan
 }
 
 test_lock_stale_steal_single_winner_under_concurrency() {
@@ -3133,6 +3145,7 @@ test_lock_reclaims_orphaned_steal_link
 test_lock_recovers_dead_nested_steal_chain
 test_lock_steal_reap_cannot_remove_successor
 test_lock_directory_reap_cannot_remove_successor
+test_lock_orphan_reap_cannot_remove_successor
 test_lock_reclaims_self_held_steal_mutex
 test_lock_resumes_own_interrupted_steal_reap
 test_lock_live_steal_mutex_is_not_reclaimed
