@@ -508,7 +508,8 @@ open_close_pipe() {  # <unused-path>
   ARM_CLOSE_PIPE=0
   mkfifo "$1" 2>/dev/null || return 0
   # Opened read-write first, so neither one-way open can block.
-  if { exec 5<>"$1" 7>"$1" 9<"$1"; } 2>/dev/null; then ARM_CLOSE_PIPE=1; fi
+  if { exec 5<>"$1"; } 2>/dev/null && { exec 7>"$1"; } 2>/dev/null \
+    && { exec 9<"$1"; } 2>/dev/null; then ARM_CLOSE_PIPE=1; fi
   { exec 5>&-; } 2>/dev/null
   rm -f "$1" 2>/dev/null || true
 }

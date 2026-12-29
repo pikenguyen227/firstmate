@@ -16,9 +16,13 @@ set -u
 # shellcheck source=tests/supervision-host-helpers.sh
 . "$(dirname "${BASH_SOURCE[0]}")/supervision-host-helpers.sh"
 
+# Without its close pipe the host falls back to probing the arm, so the pipe is
+# refused here; fm-supervision-host-park.test.sh covers the wait that uses it.
 test_park_exit_probe_uses_half_second_child_sleeps() {
   local home host_pid
   home=$(make_home park-cadence attended)
+  printf '#!/bin/bash\nexit 1\n' > "$home/fakebin/mkfifo"
+  chmod +x "$home/fakebin/mkfifo"
   cat > "$home/fakebin/sleep" <<'SH'
 #!/bin/bash
 pid=''
@@ -39,7 +43,7 @@ SH
   wait_until 100 test -s "$home/park-sleeps" || fail "park-cadence: no child sleep observed"
   [ "$(sort -u "$home/park-sleeps")" = 0.5 ] || fail "park-cadence: exit probing did not use half-second sleeps"
   stop_home_processes "$home"
-  pass "host: parked child-exit sampling uses ordinary half-second sleeps"
+  pass "host: parked child-exit sampling without a close pipe uses ordinary half-second sleeps"
 }
 
 test_attended_routine_wake_is_handled_on_the_engine_and_stays_off_main() {
