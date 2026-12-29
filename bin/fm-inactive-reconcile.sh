@@ -8,8 +8,10 @@
 #
 # This is an adjunct to the existing watcher poll loop and session-start path,
 # not a watcher, daemon, PR poll, or forge client of its own.
-# In a secondmate home every `scan` invocation, which is every watcher poll,
-# first runs the LEDGER-FIRST parent delivery: a direct child whose status
+# The watcher runs `scan` on every poll, except while the home records no task
+# and the cadence below is not due (inactive_scan_idle in bin/fm-watch.sh).
+# In a secondmate home every `scan` invocation first runs the LEDGER-FIRST
+# parent delivery: a direct child whose status
 # ledger ends in a whole `done:` or `failed:` line has stated its own outcome,
 # so that line is published on the parent channel at once through
 # bin/fm-parent-channel-lib.sh from this unstamped payload:

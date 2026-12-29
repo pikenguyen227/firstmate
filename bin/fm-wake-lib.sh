@@ -1336,6 +1336,24 @@ _fm_recovery_marker_arm_check() {
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
 }
 
+# fm_recovery_marker_arm_quiet <marker>: true when an arm check made now could
+# only answer none or wait, read without its locks or any program start, so a
+# poll loop can skip it. A writer caught between the queue and the marker reads
+# as one that has not started yet: the next poll sees it finished. Anything
+# unreadable, malformed, or recoverable is false and takes the locked check.
+fm_recovery_marker_arm_quiet() {
+  if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+    [ ! -s "$FM_WAKE_QUEUE" ]
+    return
+  fi
+  fm_recovery_marker_read "$1" 2>/dev/null || return 1
+  case "$FM_RECOVERY_MARKER_TOKEN" in
+    pending:handling:*|announced:*) return 0 ;;
+    acked:*) [ ! -s "$FM_WAKE_QUEUE" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Apply the owner-documented announced-episode arm transition atomically with
 # the queue read. Handling successors and foreground checkpoints must not call
 # this transition.

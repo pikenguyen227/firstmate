@@ -182,10 +182,13 @@
 # successor cycle may take to verify), FM_SUPERVISION_HOST_POLL (1).
 # Park duration uses Bash's process-relative SECONDS counter (including Bash
 # 3.2), while durable timestamps still use epoch time. This is not a portable
-# monotonic-clock guarantee. Arm exit probes use ordinary 0.5-second child
-# sleeps within the unchanged POLL-cadence maintenance and boundary checks;
-# close observation and a shell-only caught signal may wait that interval plus
-# work/scheduling time. No stop-signal disposition or cleanup bound changes.
+# monotonic-clock guarantee. Between POLL-cadence maintenance and boundary
+# checks the host waits for one forked copy of itself, which reads a pipe whose
+# write end only the current arm holds: a parked pass starts no program, and the
+# arm's exit or a stop signal ends the wait at once. Without that pipe the wait
+# probes the arm with ordinary 0.5-second child sleeps, so close observation and
+# a shell-only caught signal may take that interval plus work/scheduling time.
+# No stop-signal disposition or cleanup bound changes.
 # FM_TEST_SUPERVISION_HOST_CLOCK names a file holding the park's elapsed
 # seconds, which the park and turn boundary checks read in place of SECONDS
 # only when FM_TEST_SEAM=1; tests/lib.sh arms the marker for isolated suites.
@@ -278,6 +281,7 @@ GRANT_ACTIVE=0
 ARM_PID=
 ARM_OUT=
 ARM_TEXT=
+ARM_CLOSE_PIPE=0
 CLOSED_ARM_PID=
 HANDLE_WHY=
 HANDLE_RC=0
@@ -320,17 +324,20 @@ record_process() {  # <role> <pid>
 
 # Re-record a process under its current identity. Safe only for this host's
 # own unreaped child, whose pid cannot be recycled: its first identity may have
-# been read between its fork and its exec.
+# been read between its fork and its exec. Fails when the identity could not be
+# read, compared, or written, so the caller tries again.
 refresh_process() {  # <pid>
   local pid=$1 identity tmp
   [ -n "$pid" ] && [ -f "$HOST_RECORD" ] || return 0
   identity=$(identity_of "$pid")
-  [ -n "$identity" ] || return 0
-  awk -F '\t' -v pid="$pid" -v id="$identity" '$2 == pid && $3 != id { found = 1 } END { exit !found }' "$HOST_RECORD" 2>/dev/null || return 0
-  tmp=$(mktemp "$HOST_RECORD.tmp.XXXXXX" 2>/dev/null) || return 0
+  [ -n "$identity" ] || return 1
+  awk -F '\t' -v pid="$pid" -v id="$identity" '$2 == pid && $3 != id { found = 1 } END { exit found ? 3 : 0 }' "$HOST_RECORD" 2>/dev/null
+  case $? in 0) return 0 ;; 3) ;; *) return 1 ;; esac
+  tmp=$(mktemp "$HOST_RECORD.tmp.XXXXXX" 2>/dev/null) || return 1
   awk -F '\t' -v OFS='\t' -v pid="$pid" -v id="$identity" '$2 == pid { $3 = id } { print }' "$HOST_RECORD" > "$tmp" 2>/dev/null \
-    && mv -f "$tmp" "$HOST_RECORD" 2>/dev/null
+    && mv -f "$tmp" "$HOST_RECORD" 2>/dev/null && return 0
   rm -f "$tmp" 2>/dev/null || true
+  return 1
 }
 
 forget_process() {  # <pid>
@@ -493,20 +500,35 @@ host_still_owner() {
     && [ "$FM_AUTOARM_OUTCOME" = arming ]
 }
 
+# Open the close pipe for the arm about to start: its write end on descriptor 7,
+# which that arm alone keeps (bin/fm-watch-arm.sh closes it for its watcher), and
+# its read end on descriptor 9, where the arm's exit reads as end of file. One
+# arm runs at a time, so one pair is enough. Sets ARM_CLOSE_PIPE.
+open_close_pipe() {  # <unused-path>
+  ARM_CLOSE_PIPE=0
+  mkfifo "$1" 2>/dev/null || return 0
+  # Opened read-write first, so neither one-way open can block.
+  if { exec 5<>"$1" 7>"$1" 9<"$1"; } 2>/dev/null; then ARM_CLOSE_PIPE=1; fi
+  { exec 5>&-; } 2>/dev/null
+  rm -f "$1" 2>/dev/null || true
+}
+
 start_arm() {  # <predecessor-arm-pid or empty> [--restart]; sets the started pid/output
   local predecessor=$1 out pid
   shift
   out=$(mktemp "$STATE/.supervision-host-arm.XXXXXX") || return 1
+  open_close_pipe "$out.close"
   # An arm left for main outlives this host, and Claude tears the hook's
   # process group down after the exit-2 rewake, so it gets a group of its own
   # (the shape start_handling_successor in bin/fm-claude-stop-autoarm.sh uses).
   [ "${ARM_OWN_GROUP:-0}" -ne 1 ] || set -m 2>/dev/null || true
   if [ -n "$predecessor" ]; then
-    FM_WATCH_PREDECESSOR_ARM_PID=$predecessor FM_GUARD_GRACE="$GRACE" "$SCRIPT_DIR/fm-watch-arm.sh" "$@" >"$out" 2>&1 </dev/null &
+    FM_WATCH_PREDECESSOR_ARM_PID=$predecessor FM_GUARD_GRACE="$GRACE" "$SCRIPT_DIR/fm-watch-arm.sh" "$@" >"$out" 2>&1 </dev/null 9<&- &
   else
-    FM_GUARD_GRACE="$GRACE" "$SCRIPT_DIR/fm-watch-arm.sh" "$@" >"$out" 2>&1 </dev/null &
+    FM_GUARD_GRACE="$GRACE" "$SCRIPT_DIR/fm-watch-arm.sh" "$@" >"$out" 2>&1 </dev/null 9<&- &
   fi
   pid=$!
+  { exec 7>&-; } 2>/dev/null
   [ "${ARM_OWN_GROUP:-0}" -ne 1 ] || set +m 2>/dev/null || true
   record_process arm "$pid"
   STARTED_ARM_PID=$pid
@@ -655,22 +677,43 @@ mark_engine_compacted() {  # <ended>
   fi
 }
 
+# Wait up to POLL seconds, returning early once the current arm exits.
+# The timed read runs in a child because this shell traps its stop signals: in
+# Bash 3.2 a trap that exits out of "read -t" leaves the read's alarm armed, and
+# the alarm then jumps into the ended read and spins for good. "wait" has no such
+# state and returns at once for a trapped signal.
+await_arm_exit() {
+  local i=$((POLL * 2)) before=$SECONDS
+  if [ "$ARM_CLOSE_PIPE" -eq 1 ]; then
+    ( IFS= read -r -t "$POLL" _ <&9 ) </dev/null >/dev/null 2>&1 &
+    wait "$!" 2>/dev/null
+    fm_pid_alive "$ARM_PID" && [ "$SECONDS" -eq "$before" ] || return 0
+    # The read ended early with the arm still alive: probe, never spin.
+    i=1
+  fi
+  while [ "$i" -gt 0 ] && fm_pid_alive "$ARM_PID"; do
+    # With no working sleep either, only the arm's own exit can pace this loop.
+    sleep 0.5 || { wait "$ARM_PID" 2>/dev/null; return 0; }
+    i=$((i - 1))
+  done
+}
+
 # Wait for the current arm to close. Returns 0 with ARM_TEXT set,
 # or 1 when the park boundary arrives first.
 await_close() {
-  local i
+  local identity_settled=0 execed
   while fm_pid_alive "$ARM_PID"; do
-    refresh_process "$ARM_PID"
+    # Only the arm script itself writes its output file, so output seen before
+    # an identity read proves that read came after the arm's last exec.
+    if [ "$identity_settled" -eq 0 ]; then
+      execed=0
+      [ ! -s "$ARM_OUT" ] || execed=1
+      if refresh_process "$ARM_PID"; then identity_settled=$execed; fi
+    fi
     [ "$READY_PENDING" -eq 0 ] || stream_ready_line
     boundary_reached && return 1
     warm_compact_tick
-    # Probe the arm's exit twice a second between POLL-cadence checks, without
-    # changing the outer identity refresh, readiness, or boundary cadence.
-    i=$((POLL * 2))
-    while [ "$i" -gt 0 ] && fm_pid_alive "$ARM_PID"; do
-      sleep 0.5
-      i=$((i - 1))
-    done
+    await_arm_exit
   done
   wait "$ARM_PID" 2>/dev/null || true
   ARM_TEXT=$(cat "$ARM_OUT" 2>/dev/null || true)
