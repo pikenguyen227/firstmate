@@ -4393,8 +4393,10 @@ resurface_after_downtime() {
 # rules (bin/fm-inactive-reconcile.sh).
 inactive_scan_idle() {
   local secs=${FM_INACTIVE_RECONCILE_SECS:-900} budget=${FM_INACTIVE_RECONCILE_BUDGET_SECS:-10}
-  local marker="$STATE/.inactive-outcome-reconcile" m now
-  compgen -G "$STATE/*.meta" >/dev/null && return 1
+  local marker="$STATE/.inactive-outcome-reconcile" meta m now
+  for meta in "$STATE"/*.meta; do
+    [ -f "$meta" ] && return 1
+  done
   case "$secs" in ''|*[!0-9]*|0) return 1 ;; esac
   [ "$secs" -ge 60 ] && [ "$secs" -le 1800 ] || return 1
   case "$budget" in ''|*[!0-9]*|0) return 1 ;; esac
