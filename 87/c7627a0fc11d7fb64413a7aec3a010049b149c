@@ -1,0 +1,23 @@
+tests/fm-supervision-host-park.test.sh
+  s_0587c0071d3396::t_a85c90273b1fea 751-759,761
+  s_0587c0071d3396::t_6fb8b009cb3583 730-738,740,742-750,760,762-771,775-779,841
+  s_0587c0071d3396::t_18a1a537edd393 739,741,772-774
+bin/fm-watch.sh
+  s_0587c0071d3396::t_dc0457b9bab001 4395-4396,4398,4400-4402,4405-4408
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "87c7627a0fc11d7fb64413a7aec3a010049b149c",
+  "prompts": {},
+  "sessions": {
+    "s_0587c0071d3396": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c2d2-8244-7dc1-9688-79ae01d61691",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
