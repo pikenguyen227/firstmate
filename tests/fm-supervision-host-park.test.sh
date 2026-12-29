@@ -727,6 +727,56 @@ test_idle_park_starts_few_programs() {
   pass "host: an idle park started $host programs and its watcher $((total - host)) in $polls polls over ${window}s"
 }
 
+test_idle_scan_uses_scanner_cadence() {
+  local variant home trace marker interval budget polls starts future
+  for variant in budget interval future; do
+    home=$(make_home "idle-scan-$variant" attended)
+    rm -f "$home/state/demo.meta"
+    mkdir -p "$home/state/terminal-outcomes"
+    marker="$home/state/.inactive-outcome-reconcile"
+    : > "$marker"
+    interval=60
+    budget=
+    case "$variant" in
+      budget) budget=10 ;;
+      interval) interval=0060 ;;
+      future)
+        future=$(( $(date +%s) + 3600 ))
+        perl -e 'my $t = shift; utime $t, $t, @ARGV or exit 1' "$future" "$marker" \
+          || fail "fixture: could not date the scan marker in the future"
+        ;;
+    esac
+    trace="$TMP_ROOT/idle-scan-$variant-trace"
+    fm_trace_install "$trace" || fail "fixture: could not install the $variant program trace"
+    mkdir -p "$trace/scan-shims"
+    cat > "$trace/scan-shims/bash" <<SH
+#!/bin/sh
+case "\${1:-}" in
+  */fm-inactive-reconcile.sh) printf 'scan\n' >> "$trace/scan-starts" ;;
+esac
+exec "$trace/shims/bash" "\$@"
+SH
+    chmod +x "$trace/scan-shims/bash"
+    FM_INACTIVE_RECONCILE_SECS="$interval" FM_INACTIVE_RECONCILE_BUDGET_SECS="$budget" \
+      FM_POLL=1 BASH_ENV="$trace/bash-env" PATH="$trace/scan-shims:$trace/shims:$PATH" start_host "$home"
+    wait_until_deadline 60 test -e "$home/state/.last-watcher-beat" \
+      || fail "idle scan $variant: the watcher never completed its first poll"
+    : > "$trace/log"
+    : > "$trace/scan-starts"
+    sleep 4
+    polls=$(awk -F '\t' '$1 == "fm-watch.sh" && $2 == "touch" { n++ } END { print n + 0 }' "$trace/log")
+    starts=$(wc -l < "$trace/scan-starts")
+    [ "$polls" -ge 2 ] || fail "idle scan $variant: the watcher did not poll twice"
+    [ "$starts" -eq 0 ] \
+      || fail "idle scan $variant: the watcher started the current-cadence scan $starts times"
+    touch -t 202001010000 "$marker"
+    wait_until_deadline 30 test -s "$trace/scan-starts" \
+      || fail "idle scan $variant: the launch counter missed a due scan"
+    stop_home_processes "$home"
+  done
+  pass "host: valid budget, decimal interval, and future marker keep idle scans on cadence"
+}
+
 # The wait between maintenance passes ends with the arm, not with the pass.
 test_arm_exit_ends_a_long_wait_at_once() {
   local home
@@ -788,6 +838,7 @@ test_wait_without_pipe_or_sleep_does_not_spin() {
 
 fm_test_run \
   test_idle_park_starts_few_programs \
+  test_idle_scan_uses_scanner_cadence \
   test_arm_exit_ends_a_long_wait_at_once \
   test_stop_signal_ends_a_parked_host \
   test_wait_without_pipe_or_sleep_does_not_spin \

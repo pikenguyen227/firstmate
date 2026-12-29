@@ -4392,14 +4392,20 @@ resurface_after_downtime() {
 # Any other answer, an unusual setting included, runs the scan, which owns both
 # rules (bin/fm-inactive-reconcile.sh).
 inactive_scan_idle() {
-  local secs=${FM_INACTIVE_RECONCILE_SECS:-900} marker="$STATE/.inactive-outcome-reconcile"
+  local secs=${FM_INACTIVE_RECONCILE_SECS:-900} budget=${FM_INACTIVE_RECONCILE_BUDGET_SECS:-10}
+  local marker="$STATE/.inactive-outcome-reconcile" m now
   compgen -G "$STATE/*.meta" >/dev/null && return 1
-  case "$secs" in ''|0*|*[!0-9]*|?????*) return 1 ;; esac
+  case "$secs" in ''|*[!0-9]*|0) return 1 ;; esac
   [ "$secs" -ge 60 ] && [ "$secs" -le 1800 ] || return 1
-  [ -z "${FM_INACTIVE_RECONCILE_NOW:-}${FM_INACTIVE_RECONCILE_BUDGET_SECS:-}" ] || return 1
+  case "$budget" in ''|*[!0-9]*|0) return 1 ;; esac
+  [ "$budget" -le 30 ] || return 1
+  [ -z "${FM_INACTIVE_RECONCILE_NOW:-}" ] || return 1
   [ -d "$STATE/terminal-outcomes" ] && [ ! -L "$STATE/terminal-outcomes" ] || return 1
   [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
-  [ "$(age_of "$marker")" -lt "$secs" ]
+  m=$(stat_mtime "$marker") || return 1
+  fm_epoch_seconds_to now
+  [ "$m" -gt "$now" ] && return 0
+  [ "$((now - m))" -lt "$secs" ]
 }
 
 while :; do
