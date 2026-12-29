@@ -1,0 +1,21 @@
+docs/configuration.md
+  s_d601a609bbd925::t_1ae9ea8ad1c3bc 3996
+docs/supervision-host.md
+  s_d601a609bbd925::t_1ae9ea8ad1c3bc 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df4ec34f17c5899a482cac71966d5bbe529b0a1e",
+  "prompts": {},
+  "sessions": {
+    "s_d601a609bbd925": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c426-32e9-75a0-a7e9-40a737a703df",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
