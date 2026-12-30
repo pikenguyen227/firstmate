@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# config/secondmate-withhold/<id>: private inherited items one remote secondmate
-# never gets. Every path that pushes inherited material runs for real against a
-# fake SSH boundary that records each call's decoded argv, its stdin, and
+# config/secondmate-withhold/<id>: private inherited items withheld from future
+# transfers to one remote secondmate. Every path that pushes inherited material
+# runs for real against a fake SSH boundary that records each call's decoded argv, its stdin, and
 # whatever the sender has staged at that moment; the assertions then look for
 # marker text and item names in that record.
 set -u

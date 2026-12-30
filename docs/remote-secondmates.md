@@ -346,7 +346,8 @@ A file at `~/.local/bin/fm-remote-entrypoint.sh` that is not Firstmate's own sym
 ## Provision a route
 
 1. Create and fill the normal secondmate charter first.
-2. Then run:
+2. If the host must not receive private inherited items, set [per-mate withholding](configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withhold) before provisioning.
+3. Then run:
 
 ```sh
 bin/fm-remote-home-seed.sh <id> <ssh-alias> <remote-root> <remote-home> {<project>[=<origin-url>]...|--no-projects}
@@ -663,10 +664,6 @@ Malformed or unreadable generation state stops the push before inherited payload
 Counter recovery requires a receiver that supports the generation query, so synchronize an older receiver's code before relying on recovery.
 The [`fm-remote-inherit-push.sh`](../bin/fm-remote-inherit-push.sh) header owns generation negotiation, transaction locking, and the compatibility fallback that keeps ordinary pushes to older receivers working.
 The synthetic transport regression is [`fm-remote-inherit-generation.test.sh`](../tests/fm-remote-inherit-generation.test.sh).
-
-By default a remote second mate also receives the primary's shared captain preferences and its `TYPESAFE_API_KEY`.
-To keep either off a host, list it in [`config/secondmate-withhold/<id>`](configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withhold) before you seed the route, because the seed already transfers the key.
-A withheld item is neither sent nor reported absent, so a copy the host already has stays there until you remove it on that host.
 The [`secondmate-provisioning` skill](../.agents/skills/secondmate-provisioning/SKILL.md#charter-and-seed) owns the placement-specific re-read contract, including changed transfers, unchanged retries, and partial or unknown completion.
 
 ### Relaunch a live remote second mate

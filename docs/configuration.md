@@ -1371,7 +1371,7 @@ Each `/stow` pass, and the persist step before a persist-gated second-mate resta
 ## External memory tiers (Memory layering section)
 
 A home may declare memory stores outside firstmate, such as MCP-served knowledge stores, as authoritative for named classes of knowledge.
-The declaration lives in a `Memory layering` heading inside `data/captain.md`, or inside the primary home's `data/captain-shared.md` when every secondmate home should inherit it; a local `data/captain.md` declaration wins for that home when both exist.
+The declaration lives in a `Memory layering` heading inside `data/captain.md`, or inside the primary home's `data/captain-shared.md` when it is shared across secondmate domains; a local `data/captain.md` declaration wins for that home when both exist.
 No declaration means firstmate's local files under `data/` are the only memory owners, which is the default.
 
 Each declared tier states, in plain prose or a table:
@@ -1499,7 +1499,8 @@ The main first mate routes by reading those scopes with judgment; the project li
 
 ### Withhold private items from a remote mate (config/secondmate-withhold)
 
-Create `config/secondmate-withhold/<id>` in the primary home to keep private inherited items off one remote secondmate's host.
+Create `config/secondmate-withhold/<id>` in the primary home to prevent future transfers of selected private inherited items to one remote secondmate's host.
+Set it before provisioning that host because the seed already transfers the key.
 Without the file, that mate inherits everything as usual.
 
 ```text
@@ -1509,10 +1510,10 @@ TYPESAFE_API_KEY
 ```
 
 - Blank lines and lines starting with `#` are ignored.
-- The setting covers every push to that mate, and the push output names what it left out on one `withheld:` line.
-- An unknown item, a file that names no item, or a file that is unreadable, a symlink, or not an ordinary file stops the push before anything is sent, with the file and line named.
+- The setting covers every remote inheritance push to that mate, and the push output names what it left out on one `withheld:` line.
+- An unknown item, a file that names no item, or a file that is unreadable, a symlink, or not an ordinary file stops the push before anything is sent; an unknown item reports the file and line number.
 - It covers remote secondmates only: a local secondmate still inherits both items, and Firstmate says the file is not in force.
-- The file stays in the primary home, and the [remote transfer section](remote-secondmates.md#inherited-material-transfer) covers copies a host already holds.
+- The file stays in the primary home; withholding does not remove copies already on the remote host, which must be removed there separately.
 
 ### Provision a local home
 

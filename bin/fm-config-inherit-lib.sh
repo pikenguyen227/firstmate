@@ -36,7 +36,7 @@
 # home's config/supervision-host engine line stays its own.
 # It also pushes
 # the one primary-authoritative shared captain-preference file,
-# data/captain-shared.md, into each secondmate home's data/ as a read-only copy.
+# data/captain-shared.md, into each selected secondmate home's data/ as a read-only copy.
 # Shared-captain convergence records the SHA-256 of the last successfully
 # published destination generation beside that copy. A destination whose bytes
 # still match that receipt is replaced quietly when the primary source advances.
@@ -145,8 +145,8 @@ fm_config_inherit_items() {
 }
 
 # Per-mate withholding, off unless the PRIMARY home holds
-# config/secondmate-withhold/<id>. It names, one per line, the private items one
-# REMOTE secondmate never gets: data/captain-shared.md and TYPESAFE_API_KEY are
+# config/secondmate-withhold/<id>. It names, one per line, the private items
+# not sent to one REMOTE secondmate: data/captain-shared.md and TYPESAFE_API_KEY are
 # the only accepted names. Blank lines and lines starting with # are ignored.
 # Prints the withheld items under their fm_config_inherit_items names, nothing
 # when the file is proven absent. Everything else (an unknown item, no item at
