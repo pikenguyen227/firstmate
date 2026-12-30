@@ -1,0 +1,19 @@
+tests/fm-spawn-dispatch-profile.test.sh
+  s_a1570bf7ac09e5::t_35f1602e473a60 2616-2619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98380c3e097bee4427ac00c95854c9fd72b22803",
+  "prompts": {},
+  "sessions": {
+    "s_a1570bf7ac09e5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c7b2-1b26-7441-85b2-ba977870a980",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
