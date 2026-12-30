@@ -694,6 +694,14 @@ The local `config/herdr-project-groups` file opts a home in to display-only Herd
 For normal herdr operations, `HERDR_SESSION` selects the named session, but destructive test cleanup must not rely on `HERDR_SESSION` alone.
 Use the explicit guarded cleanup path described in [`docs/herdr-backend.md`](herdr-backend.md) instead of `herdr server stop`.
 
+### Detached remote Herdr server (config/remote-herdr-detached-server)
+
+The optional local, gitignored `config/remote-herdr-detached-server` file lets Herdr on another computer save this Mac's remote-second-mate session in its machine list, which Herdr allows only for a server that leads its own process session.
+Write `on` to it on the Mac whose launch agent starts the server, under the Firstmate checkout that launch agent runs, whatever `FM_HOME` says; it is read only there, not inherited, and ignored outside macOS.
+Absent or `off` (the default) starts the server exactly as without this feature, and an unreadable file, any other word, or a missing `perl` does the same and says so in the launch agent's log.
+It is read only when the launch agent starts a server, so neither writing it nor updating Firstmate restarts or changes a running one.
+The [guard's header](../bin/fm-remote-herdr-guard.sh) owns the start, signal, and exit behavior, and [Show the host in Herdr's machine list](remote-secondmates.md#show-the-host-in-herdrs-machine-list) owns the steps.
+
 ### Rex attention marks
 
 The local `config/rex-status-marks` file opts a home in to Rex attention marks: `on` sets a program-status badge and a notification on the pane of a Rex worker that needs the captain, plus validation progress in its hover card, and `off` (the default when absent) shows none of them.

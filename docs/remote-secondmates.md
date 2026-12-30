@@ -306,6 +306,14 @@ The [guard's header](../bin/fm-remote-herdr-guard.sh) owns the startup decision 
 `KeepAlive={SuccessfulExit=false}` lets a successful guard exit rest instead of respawning against a held socket.
 [`bin/fm-remote-herdr-owner-lib.sh`](../bin/fm-remote-herdr-owner-lib.sh) owns the birth markers it reads.
 
+### Show the host in Herdr's machine list
+
+To list a Mac's remote second mates in Herdr on another computer, write `on` to [`config/remote-herdr-detached-server`](configuration.md#detached-remote-herdr-server-configremote-herdr-detached-server) on that Mac, and at a time when no mate works there run `launchctl kickstart -k gui/$(id -u)/<launch-agent-label>` on it, which closes every pane in the session and starts its server again.
+Only after the doctor reports `check herdr-server=ok` and `herdr --session <session> status --json` on that Mac reports `detached_server_daemon=true`, run `herdr machine add <ssh-alias> --label <name> --remote-session <session>` on the other computer, because Herdr's own SSH attach starts a server without login-keychain access when it finds none.
+If `detached_server_daemon` is false, read the launch agent's log for the reason.
+The session is `fm-remote`, or the root-derived name the doctor prints for an additional code root.
+To undo it, run `herdr machine remove <profile-id>` with the id from `herdr machine list`, then delete the setting; the server returns to the ordinary start the next time the launch agent starts it.
+
 ### Other repairs and limits
 
 `--fix` also takes these actions:
