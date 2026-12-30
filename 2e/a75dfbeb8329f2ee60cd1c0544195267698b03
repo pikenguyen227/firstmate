@@ -1,0 +1,21 @@
+.agents/skills/operational-home-layout/SKILL.md
+  s_fc5c5dcb20d514::t_03699e476667a0 31
+.agents/skills/secondmate-provisioning/SKILL.md
+  s_fc5c5dcb20d514::t_03699e476667a0 126,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ea75dfbeb8329f2ee60cd1c0544195267698b03",
+  "prompts": {},
+  "sessions": {
+    "s_fc5c5dcb20d514": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c773-7ffb-7362-9abc-76063eb28ddc",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
