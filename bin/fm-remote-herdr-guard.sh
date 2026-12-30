@@ -44,6 +44,19 @@
 # markers; FM_REMOTE_HERDR_GUARD_STOP_WAIT_TENTHS (default 50) bounds the
 # release wait in tenths of a second. Every decision prints one line to
 # stdout, which launchd routes to the agent's log.
+#
+# Detached start, off by default: Herdr accepts a session for `herdr machine
+# add` only when its server leads its own process session, which a server that
+# is the launchd job itself never does. When config/remote-herdr-detached-server
+# under this script's own code root says `on`, on darwin only, the final step
+# runs the same `herdr server --session <s>` as the leader of a new session in
+# a child. This process stays the launchd job: it waits for the server, passes
+# TERM, INT, and HUP on, kills a server still alive 4 seconds after TERM
+# (launchd kills the job itself after 5, which would leave the server running),
+# and ends with the server's own exit status or signal, so KeepAlive decides as
+# it does without the setting. A setting that cannot be read or says anything
+# else, and a host whose perl cannot provide setsid, log one line and start the
+# server the ordinary way. docs/configuration.md owns the setting.
 set -u
 
 SCRIPT_SELF=${BASH_SOURCE[0]}
@@ -74,7 +87,66 @@ status_running() { # <status-json>
   [ "$(printf '%s' "$1" | jq -r '.server.running // false' 2>/dev/null)" = true ]
 }
 
+DETACHED_SETTING="${SCRIPT_DIR%/*}/config/remote-herdr-detached-server"
+
+detached_server_enabled() {
+  local value='' _
+  [ -e "$DETACHED_SETTING" ] || [ -L "$DETACHED_SETTING" ] || return 1
+  [ "$(fm_remote_job_platform)" = darwin ] || return 1
+  if [ ! -f "$DETACHED_SETTING" ] || [ ! -r "$DETACHED_SETTING" ]; then
+    log "$DETACHED_SETTING cannot be read; starting the server the ordinary way"
+    return 1
+  fi
+  read -r value _ < "$DETACHED_SETTING" || true
+  case "$value" in
+    on) ;;
+    off) return 1 ;;
+    *) log "$DETACHED_SETTING says neither on nor off; starting the server the ordinary way"; return 1 ;;
+  esac
+  perl -MPOSIX=setsid -e 1 >/dev/null 2>&1 && return 0
+  log "$DETACHED_SETTING is on but no perl with setsid resolves; starting the server the ordinary way"
+  return 1
+}
+
+# The signals are held across the fork, so a TERM that lands before the
+# handlers exist still reaches the server instead of orphaning it. macOS resets
+# XPC_SERVICE_NAME to 0 in a forked child, so the child restores the label that
+# fm_remote_herdr_owner_birth reads as the server's Aqua birth.
+# shellcheck disable=SC2016 # Perl source, not shell expansions.
+DETACHED_SUPERVISOR='
+  use strict;
+  use POSIX qw(setsid sigprocmask sigaction :signal_h);
+  my $held = POSIX::SigSet->new(SIGTERM, SIGINT, SIGHUP);
+  my $before = POSIX::SigSet->new;
+  my $label = $ENV{XPC_SERVICE_NAME};
+  sigprocmask(SIG_BLOCK, $held, $before);
+  my $server = fork;
+  if (!$server) {
+    setsid() if defined $server;
+    $ENV{XPC_SERVICE_NAME} = $label if defined $label;
+    sigprocmask(SIG_SETMASK, $before);
+    exec { $ARGV[0] } @ARGV or POSIX::_exit(127);
+  }
+  $SIG{TERM} = sub { kill "TERM", $server; alarm 4 };
+  $SIG{INT} = sub { kill "INT", $server };
+  $SIG{HUP} = sub { kill "HUP", $server };
+  $SIG{ALRM} = sub { kill "KILL", $server };
+  sigprocmask(SIG_SETMASK, $before);
+  waitpid $server, 0;
+  my $status = $?;
+  if (my $signal = $status & 127) {
+    sigaction($signal, POSIX::SigAction->new("DEFAULT"));
+    kill $signal, $$;
+    exit 128 + $signal;
+  }
+  exit $status >> 8;
+'
+
 start_server() {
+  if detached_server_enabled; then
+    log "starting the herdr server for session $SESSION as its own session leader under this launch agent (pid $$)"
+    exec perl -e "$DETACHED_SUPERVISOR" "$HERDR_BIN" server --session "$SESSION"
+  fi
   log "starting the herdr server for session $SESSION inside this launch agent (pid $$)"
   exec "$HERDR_BIN" server --session "$SESSION"
 }
