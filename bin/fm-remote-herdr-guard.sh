@@ -11,26 +11,27 @@
 # shell running `exec <this script> <herdr> <session>` with
 # LimitLoadToSessionType=Aqua, RunAtLoad, KeepAlive={SuccessfulExit=false},
 # and ThrottleInterval=10, then bootstraps it into gui/<uid>. That domain, not
-# the login shell, is what gives this process and every server it execs the
+# the login shell, is what gives this process and every server it starts the
 # Aqua audit session and login-keychain access; the login shell only gives the
 # server the account's own environment.
-# `herdr server` stays in the foreground under launchd, as verified in
-# docs/verification/runtime-backends.md under "fm-remote server birth and login-keychain access", so the final exec provides the complete supervision lifecycle.
+# Without the detached-server opt-in, `herdr server` stays in the foreground
+# as the launchd job, as verified in docs/verification/runtime-backends.md
+# under "fm-remote server birth and login-keychain access". With the opt-in,
+# the guard remains the launchd job and supervises the server child.
 #
 # Decision, made once per launch (exit codes matter under SuccessfulExit=false:
 # 0 tells launchd the job is done until something restarts it, non-zero asks
 # for a retry after the throttle interval):
-#   no server owns the session socket  -> exec `herdr server --session <s>`
-#                                          (foreground, launchd-supervised)
+#   no server owns the session socket  -> start the selected server mode
 #   the owner was born in the Aqua session (launchd or the Aqua remote-job
 #   worker)                            -> exit 0, leave it alone
 #   the owner was born anywhere else (an SSH remote attach, a shell over
 #   ssh/mosh, or a birth it cannot prove), and the operator's
 #   fm-remote-doctor.sh --fix authorized this start
 #                                       -> `herdr server stop`, wait until the
-#                                          socket is released, then exec
-#                                          `herdr server --session <s>` at once
-#                                          so the socket is rebound before a
+#                                          socket is released, then start the
+#                                          selected server mode at once so the
+#                                          socket is rebound before a
 #                                          reconnecting SSH attach can start
 #                                          another foreign server
 #   the foreign server does not release the socket in time -> exit 1
@@ -42,8 +43,8 @@
 # marker and honors it only while the authorizing doctor is still running.
 # bin/fm-remote-herdr-owner-lib.sh owns the owner discovery and the birth
 # markers; FM_REMOTE_HERDR_GUARD_STOP_WAIT_TENTHS (default 50) bounds the
-# release wait in tenths of a second. Every decision prints one line to
-# stdout, which launchd routes to the agent's log.
+# release wait in tenths of a second. Decisions print to stdout, which launchd
+# routes to the agent's log; a start can print more than one line.
 #
 # Detached start, off by default: Herdr accepts a session for `herdr machine
 # add` only when its server leads its own process session, which a server that

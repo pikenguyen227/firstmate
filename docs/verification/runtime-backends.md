@@ -1550,7 +1550,7 @@ Its `ProgramArguments` ran `/run/current-system/sw/bin/zsh -l -c "exec /etc/prof
 No other herdr process existed for that session, and after 15 seconds the job remained running with pid 4806.
 After a guarded `herdr session stop`, the job reported `state = not running` and `last exit code = 0`, and it stayed at rest through the throttle interval.
 A second `launchctl kickstart -k gui/501/dev.fm-rca.herdr-fg` started pid 45574, which was also the new socket owner.
-This proves that `herdr server` remains in the foreground as the launchd job, so the guard's final `exec` supplies the intended supervision and the earlier server that survived `launchctl bootout` was the unrelated SSH-bridge-born process.
+This proved that the unconfigured foreground server stayed in the launchd job, so the guard's final `exec` supplied supervision in that setup; the earlier server that survived `launchctl bootout` was the unrelated SSH-bridge-born process.
 
 The opt-in detached start (`config/remote-herdr-detached-server`) was measured on 2026-12-30 on macOS 27 (Darwin 27.2.0) with Herdr 0.9.3, running the guard as a throwaway Aqua launch agent in the doctor's own plist shape on a guarded lab session, once without and once with the setting.
 
