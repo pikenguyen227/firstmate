@@ -665,7 +665,7 @@ The [`fm-remote-inherit-push.sh`](../bin/fm-remote-inherit-push.sh) header owns 
 The synthetic transport regression is [`fm-remote-inherit-generation.test.sh`](../tests/fm-remote-inherit-generation.test.sh).
 
 By default a remote second mate also receives the primary's shared captain preferences and its `TYPESAFE_API_KEY`.
-To keep either off a host, list it in [`config/secondmate-withhold/<id>`](configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withholdid) before you seed the route, because the seed already transfers the key.
+To keep either off a host, list it in [`config/secondmate-withhold/<id>`](configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withhold) before you seed the route, because the seed already transfers the key.
 A withheld item is neither sent nor reported absent, so a copy the host already has stays there until you remove it on that host.
 The [`secondmate-provisioning` skill](../.agents/skills/secondmate-provisioning/SKILL.md#charter-and-seed) owns the placement-specific re-read contract, including changed transfers, unchanged retries, and partial or unknown completion.
 

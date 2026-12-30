@@ -104,7 +104,7 @@ Propagation failures warn without blocking a local secondmate launch or session-
 The destination keeps whatever safely validated state the helper left behind.
 For inherited config files, local propagation and the remote sender preserve the destination item on source inspection errors and mirror only proven absence; [`fm-config-inherit-lib.sh`](../../../bin/fm-config-inherit-lib.sh) owns this boundary.
 This fork also inherits only the last `TYPESAFE_API_KEY` assignment from the primary's `.env` at seed, launch/relaunch, bootstrap, and config push, through that same owner and its remote transfer path.
-Before seeding a remote host that must not hold `data/captain-shared.md` or that key, list them in [`config/secondmate-withhold/<id>`](../../../docs/configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withholdid).
+Before seeding a remote host that must not hold `data/captain-shared.md` or that key, list them in [`config/secondmate-withhold/<id>`](../../../docs/configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withhold).
 Other destination `.env` lines remain intact; writes require a gitignored, ordinary, non-symlinked, non-hardlinked destination and publish it atomically with mode 600.
 Primary key absence preserves the destination key and warns; unsafe or unreadable sources and destinations report an error without replacing the destination.
 Only the assignment travels over the remote path, and inside any home it is staged only in gitignored `config/`.
