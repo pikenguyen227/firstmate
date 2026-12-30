@@ -1,0 +1,28 @@
+Disposable local SSH bridge: real fm-remote-inherit-push.sh -> real fm-on.sh -> real fm-remote-inherit.sh
+Oracle: default inherits both private items; the protected route, configured before first push, receives neither; invalid settings send nothing.
+
+[default route, no setting]
+pushed: config/crew-harness
+pushed: data/captain-shared.md
+pushed: .env/TYPESAFE_API_KEY
+receiver: shared preferences present; TypeSafe key present; unrelated config present
+
+[protected route, setting before first push]
+withheld: data/captain-shared.md, TYPESAFE_API_KEY (config/secondmate-withhold/protected)
+pushed: config/crew-harness
+receiver: shared preferences absent; .env absent; unrelated config present
+
+[invalid setting]
+error: {run-worktree}/.nm-live/fixture/sender/config/secondmate-withhold/rejected line 3: unknown item (allowed: TYPESAFE_API_KEY, data/captain-shared.md); inheritance push stopped before sending
+receiver calls: unchanged; private files absent
+
+[opt in after an earlier copy]
+withheld: data/captain-shared.md, TYPESAFE_API_KEY (config/secondmate-withhold/default)
+unchanged: config/crew-harness
+receiver: existing shared preferences and key retained
+
+[local mate with remote-only setting]
+SECONDMATE_SYNC: secondmate local: config/secondmate-withhold/local is not in force: it covers remote secondmates only, and this one is local and inherits every item
+receiver: shared preferences and key present
+
+All local product scenarios passed.
