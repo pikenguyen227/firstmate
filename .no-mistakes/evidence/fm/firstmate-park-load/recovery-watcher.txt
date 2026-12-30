@@ -1,0 +1,5 @@
+ok - the poll's quiet check skips exactly the arm checks that have nothing to do
+T2_WATCH_OUTPUT=signal: {run-worktree}/.nm-test-tmp/fm-watch-recovery-loop.2MFHYs/recovery-gap-successor/state/crew.status 
+T2_QUEUE_ROW=1798586985	2	signal	crew.status	signal: {run-worktree}/.nm-test-tmp/fm-watch-recovery-loop.2MFHYs/recovery-gap-successor/state/crew.status
+ok - a resurfacing handling successor stays alive and supervises instead of going blind
+ok - a handling successor resurfaces a row appended during startup

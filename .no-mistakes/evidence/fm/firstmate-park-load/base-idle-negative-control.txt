@@ -1,0 +1,150 @@
+1..1
+not ok - an idle park keeps starting programs:
+656	fm-watch.sh
+337	fm-inactive-reconcile.sh
+273	fm-supervision-host.sh
+111	  fm-watch.sh readlink
+109	  fm-watch.sh cat
+85	  fm-watch.sh sh
+74	fm-watch-arm.sh
+69	fm-host-mirror.sh
+68	  fm-watch.sh date
+66	  fm-supervision-host.sh sed
+61	  fm-supervision-host.sh sleep
+59	  fm-watch.sh stat
+54	  fm-watch.sh rm
+44	  fm-inactive-reconcile.sh uname
+44	  fm-inactive-reconcile.sh readlink
+44	  fm-inactive-reconcile.sh cat
+42	  fm-supervision-host.sh ps
+40	  fm-supervision-host.sh tr
+37	fm-home-summary-refresh.sh
+33	  fm-inactive-reconcile.sh sh
+33	  fm-inactive-reconcile.sh rm
+32	  fm-supervision-host.sh awk
+29	  fm-watch.sh mv
+29	  fm-watch.sh mktemp
+29	  fm-watch.sh ln
+26	  fm-watch.sh rmdir
+24	  fm-watch-arm.sh cat
+24	  fm-inactive-reconcile.sh mktemp
+22	  fm-inactive-reconcile.sh bash
+20	fm-lease.sh
+19	fm-fleet-snapshot.sh
+16	  fm-watch.sh touch
+13	  fm-watch.sh bash
+13	  fm-inactive-reconcile.sh mv
+13	  fm-inactive-reconcile.sh date
+11	  fm-watch.sh sleep
+11	  fm-inactive-reconcile.sh timeout
+11	  fm-inactive-reconcile.sh rmdir
+11	  fm-inactive-reconcile.sh ps
+11	  fm-inactive-reconcile.sh mkdir
+11	  fm-inactive-reconcile.sh ln
+11	  fm-host-mirror.sh ps
+10	  fm-watch.sh dirname
+10	  fm-watch-arm.sh sed
+10	  fm-inactive-reconcile.sh stat
+9	  fm-supervision-host.sh basename
+9	  fm-host-mirror.sh basename
+8	  fm-watch-arm.sh date
+7	fm-park.sh
+6	  fm-host-mirror.sh sed
+5	fm-contributions.sh
+5	  fm-watch-arm.sh sleep
+5	  fm-watch-arm.sh ps
+5	  fm-watch-arm.sh head
+5	  fm-host-mirror.sh cat
+5	  fm-fleet-snapshot.sh jq
+4	  fm-watch-arm.sh tr
+4	  fm-watch-arm.sh stat
+4	  fm-watch-arm.sh cut
+4	  fm-supervision-host.sh wc
+4	  fm-supervision-host.sh grep
+4	  fm-lease.sh readlink
+4	  fm-host-mirror.sh readlink
+4	  fm-host-mirror.sh jq
+4	  fm-home-summary-refresh.sh rm
+4	  fm-home-summary-refresh.sh readlink
+4	  fm-home-summary-refresh.sh mktemp
+4	  fm-home-summary-refresh.sh cat
+4	  fm-fleet-snapshot.sh dirname
+3	none
+3	  fm-watch.sh uname
+3	  fm-park.sh dirname
+3	  fm-lease.sh sh
+3	  fm-lease.sh cat
+3	  fm-host-mirror.sh tr
+3	  fm-host-mirror.sh sh
+3	  fm-host-mirror.sh grep
+3	  fm-host-mirror.sh awk
+3	  fm-home-summary-refresh.sh sh
+3	  fm-home-summary-refresh.sh bash
+3	  fm-fleet-snapshot.sh uname
+2	  none bash
+2	  fm-watch.sh ps
+2	  fm-supervision-host.sh rm
+2	  fm-supervision-host.sh mktemp
+2	  fm-supervision-host.sh dirname
+2	  fm-supervision-host.sh date
+2	  fm-supervision-host.sh bash
+2	  fm-park.sh uname
+2	  fm-lease.sh rm
+2	  fm-inactive-reconcile.sh chmod
+2	  fm-host-mirror.sh rm
+2	  fm-host-mirror.sh mv
+2	  fm-host-mirror.sh mktemp
+2	  fm-host-mirror.sh git
+2	  fm-host-mirror.sh dirname
+2	  fm-host-mirror.sh cksum
+2	  fm-home-summary-refresh.sh mv
+2	  fm-home-summary-refresh.sh env
+2	  fm-home-summary-refresh.sh dirname
+2	  fm-fleet-snapshot.sh rm
+2	  fm-fleet-snapshot.sh mktemp
+2	  fm-fleet-snapshot.sh date
+2	  fm-contributions.sh jq
+1	fm-operational-input.sh
+1	  none rm
+1	  fm-watch.sh sed
+1	  fm-watch.sh mkdir
+1	  fm-watch-arm.sh uname
+1	  fm-watch-arm.sh mktemp
+1	  fm-watch-arm.sh grep
+1	  fm-watch-arm.sh dirname
+1	  fm-watch-arm.sh bash
+1	  fm-supervision-host.sh uname
+1	  fm-supervision-host.sh mv
+1	  fm-supervision-host.sh mkdir
+1	  fm-supervision-host.sh head
+1	  fm-supervision-host.sh cat
+1	  fm-park.sh rm
+1	  fm-park.sh mktemp
+1	  fm-operational-input.sh cat
+1	  fm-lease.sh uname
+1	  fm-lease.sh rmdir
+1	  fm-lease.sh ps
+1	  fm-lease.sh mv
+1	  fm-lease.sh mktemp
+1	  fm-lease.sh mkdir
+1	  fm-lease.sh ln
+1	  fm-lease.sh dirname
+1	  fm-host-mirror.sh uname
+1	  fm-host-mirror.sh shasum
+1	  fm-host-mirror.sh rmdir
+1	  fm-host-mirror.sh ln
+1	  fm-host-mirror.sh date
+1	  fm-host-mirror.sh bash
+1	  fm-home-summary-refresh.sh uname
+1	  fm-home-summary-refresh.sh timeout
+1	  fm-home-summary-refresh.sh rmdir
+1	  fm-home-summary-refresh.sh ps
+1	  fm-home-summary-refresh.sh mkdir
+1	  fm-home-summary-refresh.sh ln
+1	  fm-home-summary-refresh.sh jq
+1	  fm-home-summary-refresh.sh date
+1	  fm-home-summary-refresh.sh chmod
+1	  fm-fleet-snapshot.sh bash
+1	  fm-contributions.sh rm
+1	  fm-contributions.sh mktemp
+1	  fm-contributions.sh dirname

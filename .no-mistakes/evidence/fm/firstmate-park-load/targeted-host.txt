@@ -1,0 +1,12 @@
+1..5
+45	fm-watch.sh
+21	  fm-watch.sh date
+18	  fm-watch.sh stat
+3	  fm-watch.sh touch
+3	  fm-watch.sh sleep
+ok - host: an idle park started 0 programs and its watcher 45 in 3 polls over 6s
+ok - host: valid budget, decimal interval, and future marker keep idle scans on cadence
+ok - host: an arm that exits ends the host's wait at once, whatever the pass length
+ok - host: TERM ends a parked host even when its arm takes longer to stop than one wait
+ok - host: with neither a close pipe nor a working sleep the wait blocks on the arm and still sees it exit
+FM_TEST_COMPLETE

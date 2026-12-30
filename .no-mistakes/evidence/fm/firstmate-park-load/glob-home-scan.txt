@@ -1,0 +1,7 @@
+1..1
+case=bracket scans=       3 polls=3
+case=right_bracket scans=       3 polls=5
+case=star scans=       3 polls=3
+case=question scans=       3 polls=3
+ok - recorded tasks scan with literal glob characters in the home path
+FM_TEST_COMPLETE

@@ -1,0 +1,1 @@
+ok - the poll's quiet check skips exactly the arm checks that have nothing to do
