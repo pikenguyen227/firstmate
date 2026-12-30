@@ -1,0 +1,23 @@
+tests/fm-secondmate-withhold.test.sh
+  s_d05d8cc2c28721::t_b256bf1cbb0866 262-277,354
+bin/fm-remote-inherit-push.sh
+  s_d05d8cc2c28721::t_524e5e8ff977e9 81-86,172-175
+tests/fm-spawn-dispatch-profile.test.sh
+  s_d05d8cc2c28721::t_e59ad066e38aaa 2616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1f9d947bf698b963509160dcae142be31875de1e",
+  "prompts": {},
+  "sessions": {
+    "s_d05d8cc2c28721": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c931-bdee-7530-9e8f-c5e5cee6bc0a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
