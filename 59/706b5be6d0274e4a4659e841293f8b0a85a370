@@ -1,0 +1,19 @@
+tests/fm-watch-inactive-glob.test.sh
+  s_5a9f43c1ba5a11::t_67679176f3b2b6 4,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "59706b5be6d0274e4a4659e841293f8b0a85a370",
+  "prompts": {},
+  "sessions": {
+    "s_5a9f43c1ba5a11": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c481-3275-7123-ac06-cc99390bbf9d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
