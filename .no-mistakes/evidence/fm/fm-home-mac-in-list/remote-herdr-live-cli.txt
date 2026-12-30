@@ -1,0 +1,43 @@
+surface=Herdr 0.9.3 macOS isolated relative XDG_CONFIG_HOME, real guard and server
+{"session":"privatefleet","running":true}
+{"session":"fm-lab-guard-7674-167","running":true,"detached":false}
+case=setting_absent guard_pid=8962
+{"session":"fm-lab-guard-7674-167","running":true,"detached":false}
+fm-remote-herdr-guard: no server owns session fm-lab-guard-7674-167
+fm-remote-herdr-guard: starting the herdr server for session fm-lab-guard-7674-167 inside this launch agent (pid 8962)
+herdr server running; you can use any herdr CLI command in another terminal.
+api socket: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr.sock
+client socket: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr-client.sock
+logs: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr-server.log
+did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.
+case=setting_on guard_pid=9933
+{"session":"fm-lab-guard-7674-167","running":true,"detached":true}
+fm-remote-herdr-guard: no server owns session fm-lab-guard-7674-167
+fm-remote-herdr-guard: starting the herdr server for session fm-lab-guard-7674-167 as its own session leader under this launch agent (pid 9933)
+herdr server running; you can use any herdr CLI command in another terminal.
+api socket: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr.sock
+client socket: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr-client.sock
+logs: .fm-live-6805/x/herdr/sessions/fm-lab-guard-7674-167/herdr-server.log
+did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.
+{"name":"fm-lab-guard-7674-167","running":true,"default":false}
+ssh_probe=loopback-ready
+Saved SSH machine a7583585a6f0119c0bff9f2790c331c4. Remote server is ready.
+Open Herdr clients connect automatically.
+[
+  {
+    "id": "a7583585a6f0119c0bff9f2790c331c4",
+    "label": "Home Mac",
+    "target": "fm-lab-loopback",
+    "session": "fm-lab-guard-7674-167",
+    "enabled": true,
+    "selected": false
+  }
+]
+Removed SSH machine a7583585a6f0119c0bff9f2790c331c4.
+case=ordinary_machine_add
+{"running":true,"detached":false}
+remote herdr server on fm-lab-loopback (session fm-lab-guard-7674-167) is still running v0.9.3; it will use 0.9.3 after it restarts.
+error: remote server is not ready for saved machines; machine was not saved
+[]
+{"session":"fm-lab-guard-7674-167","running":false}
+cleanup_complete=true exit=0
