@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -u
 
+# shellcheck source=tests/supervision-host-helpers.sh
 . "$(dirname "${BASH_SOURCE[0]}")/supervision-host-helpers.sh"
+# shellcheck source=tests/program-start-helpers.sh
 . "$(dirname "${BASH_SOURCE[0]}")/program-start-helpers.sh"
 
 test_recorded_tasks_scan_with_literal_home_paths() {
