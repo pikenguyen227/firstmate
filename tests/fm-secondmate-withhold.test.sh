@@ -18,8 +18,8 @@ export FM_BACKEND_CMUX_BUNDLE_BIN="$TMP_ROOT/no-bundled-cmux"
 unset TMUX TMUX_PANE TYPESAFE_API_KEY FM_CONFIG_OVERRIDE FM_DATA_OVERRIDE FM_STATE_OVERRIDE 2>/dev/null || true
 fm_git_identity fmtest fmtest@example.invalid
 
-SHARED_MARKER=marker-shared-preference
-KEY_MARKER=marker-fake-key
+SHARED_MARKER='marker-shared-preference'
+KEY_MARKER='marker-fake-key'
 SHARED=data/captain-shared.md
 KEY=TYPESAFE_API_KEY
 
