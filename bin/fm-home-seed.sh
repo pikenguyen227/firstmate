@@ -1080,6 +1080,7 @@ seed_home() {
   seed_registry_lock_release
   trap - EXIT
   rm -rf -- "$SEED_BACKUP_DIR"
+  fm_secondmate_withhold_local_notice "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" "$home"
   # Post-commit credential convergence cannot make a successful seed roll back.
   # Launch and live propagation retry any guarded failure through the same owner.
   if key_lock=$(fm_config_inherit_lock_path "$home") && fm_lock_acquire_wait "$key_lock"; then

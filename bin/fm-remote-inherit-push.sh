@@ -13,6 +13,10 @@
 # snapshotted locally before any is sent; the sends then overlap up to
 # FM_REMOTE_INHERIT_PUSH_JOBS (default 4, 1 for strictly one at a time), and
 # their output is replayed in allowlist order.
+# An item config/secondmate-withhold/<id> names for this mate leaves the item
+# set before anything reads it, so it is neither sent nor reported absent, and
+# one "withheld:" line on stdout names it (fm_secondmate_withheld_items in
+# bin/fm-config-inherit-lib.sh owns the file; a file it rejects stops the push).
 # The caller holds the sender transaction lock. Before sending, read the
 # receiver's committed high-water mark and durably advance a lost or restored
 # sender counter beyond it. For older receivers, a query usage refusal (exit 2)
@@ -74,6 +78,7 @@ case "$GENERATION" in ''|*[!0-9]*) die "generation must be a positive integer" ;
 [ "${#GENERATION}" -le 18 ] && [ "$GENERATION" -ge 1 ] || die "generation is outside the supported range"
 REMOTE=$(secondmate_registry_field "$DATA/secondmates.md" "$ID" remote 2>/dev/null || true)
 [ "$REMOTE" = 1 ] || die "secondmate $ID is not a remote route"
+WITHHELD=$(fm_secondmate_withheld_items "$CONFIG" "$ID") || exit 1
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/fm-remote-inherit-push.XXXXXX") || die "cannot create inheritance staging directory"
 trap 'rm -rf -- "$TMP"' EXIT
 trap 'exit 143' TERM
@@ -89,8 +94,15 @@ ITEMS=$(fm_config_inherit_items)
 # home untouched. The Jev key is a virtual item extracted from .env and its
 # delivery failure remains advisory.
 N=0
+withheld_names=
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
+  case $'\n'"$WITHHELD"$'\n' in
+    *$'\n'"$rel"$'\n'*)
+      withheld_names="${withheld_names:+$withheld_names, }${rel#.env/}"
+      continue
+      ;;
+  esac
   N=$((N + 1))
   printf '%s\n' "$rel" > "$TMP/item.$N.rel"
   if [ "$rel" = "$FM_JEV_KEY_REL" ]; then
@@ -152,6 +164,8 @@ while IFS= read -r rel; do
 done <<EOF
 $ITEMS
 EOF
+[ -z "$withheld_names" ] || printf 'withheld: %s (config/secondmate-withhold/%s)\n' "$withheld_names" "$ID"
+[ "$N" -gt 0 ] || exit 0
 
 # Query only after local validation, before any payload can change the receiver.
 query_rc=0

@@ -144,6 +144,53 @@ fm_config_inherit_items() {
   printf '%s\n' "$FM_JEV_KEY_REL"
 }
 
+# Per-mate withholding, off unless the PRIMARY home holds
+# config/secondmate-withhold/<id>. It names, one per line, the private items one
+# REMOTE secondmate never gets: data/captain-shared.md and TYPESAFE_API_KEY are
+# the only accepted names. Blank lines and lines starting with # are ignored.
+# Prints the withheld items under their fm_config_inherit_items names, nothing
+# when the file is proven absent. Everything else (an unknown item, no item at
+# all, an unreadable, symlinked, or wrong-type file or directory) fails, so the
+# sender stops before its first send. A rejected line is named by number only:
+# it could be a pasted key.
+fm_secondmate_withheld_items() {  # <primary-config-dir> <secondmate-id>
+  perl -MErrno=ENOENT -MFcntl=:DEFAULT,:mode -e '
+    my ($dir, $id, $shared, $key) = @ARGV;
+    my %item = ($shared => $shared, ($key =~ m{([^/]+)\z})[0] => $key);
+    my $path = "$dir/$id";
+    sub stop { print STDERR "error: $_[0]; inheritance push stopped before sending\n"; exit 1 }
+    if (!lstat $dir) { exit 0 if $! == ENOENT; stop("cannot inspect $dir: $!") }
+    -d _ or stop("$dir is not an ordinary directory");
+    if (!lstat $path) { exit 0 if $! == ENOENT; stop("cannot inspect $path: $!") }
+    -f _ or stop("$path is not an ordinary file");
+    sysopen(my $fh, $path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK) or stop("cannot read $path: $!");
+    S_ISREG((stat $fh)[2]) or stop("$path is not an ordinary file");
+    my %seen;
+    while (my $line = <$fh>) {
+      $line =~ s/\n\z//;
+      $line =~ s/\A[ \t]+|[ \t]+\z//g;
+      next if $line eq "" || $line =~ /\A#/;
+      exists $item{$line} or stop("$path line $.: unknown item (allowed: " . join(", ", sort keys %item) . ")");
+      $seen{$item{$line}} = 1;
+    }
+    eof($fh) && close($fh) or stop("cannot read $path");
+    %seen or stop("$path names no item; remove the file to withhold nothing");
+    print map { "$_\n" } sort keys %seen;
+    close(STDOUT) or stop("cannot report the items of $path");
+  ' -- "$1/secondmate-withhold" "$2" "$FM_SHARED_CAPTAIN_REL" "$FM_JEV_KEY_REL"
+}
+
+# A local secondmate reads the same account's files, so withholding is not
+# offered there. Say so instead of letting the file look like it is in force.
+fm_secondmate_withhold_local_notice() {  # <primary-config-dir> <secondmate-home>
+  local id='' file
+  { IFS= read -r id < "$2/.fm-secondmate-home"; } 2>/dev/null || true
+  case "$id" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  file="$1/secondmate-withhold/$id"
+  [ -e "$file" ] || [ -L "$file" ] || return 0
+  printf 'SECONDMATE_SYNC: secondmate %s: config/secondmate-withhold/%s is not in force: it covers remote secondmates only, and this one is local and inherits every item\n' "$id" "$id" >&2
+}
+
 # Extract the last matching assignment using the accessor's line grammar.
 # Return 3 for proven absence; unsafe/unreadable input is an error. Values never
 # enter shell variables, arguments, traces, diagnostics, or inheritance reports.
@@ -786,6 +833,7 @@ propagate_secondmate_inheritance() {
   [ -n "$src_config" ] || src_config="$src_home/config"
   [ -n "$src_data" ] || src_data="$src_home/data"
   rc=0
+  fm_secondmate_withhold_local_notice "$src_config" "$dest_home"
   propagate_inheritable_config "$src_config" "$dest_home/config" "$src_home" || rc=1
   propagate_shared_captain_preferences "$src_data" "$dest_home/data" || rc=1
   propagate_jev_key "$src_home" "$dest_home" || rc=1
