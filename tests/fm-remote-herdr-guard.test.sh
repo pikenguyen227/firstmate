@@ -422,7 +422,8 @@ for script in "$ROOT"/bin/fm-remote-*.sh; do ln -s "$script" "$DETACHED_ROOT/bin
 SETTING="$DETACHED_ROOT/config/remote-herdr-detached-server"
 PERL_TOOLS="$TMP_ROOT/perl-tools"
 mkdir -p "$PERL_TOOLS"
-ln -s "$(command -v perl || fail "test host lacks perl")" "$PERL_TOOLS/perl"
+REAL_PERL=$(command -v perl) || fail "test host lacks perl"
+ln -s "$REAL_PERL" "$PERL_TOOLS/perl"
 DETACHED_LABEL=dev.firstmate.herdr.fm-remote
 
 # detached_guard <platform> [path]: start the private root's guard as a direct
@@ -432,6 +433,7 @@ detached_guard() {
     FM_REMOTE_JOB_PLATFORM_OVERRIDE="$1" \
     FM_FAKE_STATE="$CASE_STATE" FM_FAKE_HERDR_LOG="$CASE_LOG" FM_FAKE_HERDR_RUNNING="$CASE_RUNNING" \
     FM_FAKE_SOCKET_OWNER="$CASE_OWNER" FM_FAKE_HERDR_SOCKET="$CASE_SOCKET" FM_HOLDER_JQ="$HOLDER_JQ" \
+    FM_REAL_PERL="$REAL_PERL" \
     "$DETACHED_ROOT/bin/fm-remote-herdr-guard.sh" "$FAKE/herdr" "$SESSION" > "$CASE_STATE/out" 2>&1 &
   GUARD_PID=$!
   HOLDER_PIDS+=("$GUARD_PID")
@@ -504,6 +506,30 @@ rmdir "$SETTING"
 pass "a missing perl and a setting that cannot be read or understood are logged and start the server the ordinary way"
 
 printf 'on\n' > "$SETTING"
+FORK_FAIL_TOOLS="$TMP_ROOT/fork-fail-tools"
+mkdir -p "$FORK_FAIL_TOOLS"
+cat > "$FORK_FAIL_TOOLS/perl" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = -MPOSIX=setsid ]; then
+  exec "$FM_REAL_PERL" "$@"
+fi
+[ "$1" = -e ] || exit 99
+shift
+printf 'injected\n' > "$FM_FAKE_STATE/fork-injected"
+exec "$FM_REAL_PERL" -e 'BEGIN { *CORE::GLOBAL::fork = sub { undef } } my $script = shift @ARGV; eval $script; die $@ if $@' "$@"
+SH
+chmod +x "$FORK_FAIL_TOOLS/perl"
+new_case stopped
+detached_guard darwin "$FORK_FAIL_TOOLS:$CASE_PATH"
+wait_guard
+expect_code 1 "$GUARD_RC" "a failed fork did not ask launchd to retry"
+assert_grep 'injected' "$CASE_STATE/fork-injected" "the fork failure was not injected"
+assert_not_started "a failed fork started an ordinary server"
+assert_not_contains "$(herdr_calls)" "server --session $SESSION" "a failed fork called the server"
+assert_contains "$GUARD_OUT" 'fm-remote-herdr-guard: fork failed; exiting so launchd retries' \
+  "a failed fork did not report why launchd must retry"
+pass "a failed fork logs once and exits for launchd to retry without starting an ordinary server"
+
 new_case stopped
 printf 'hold\n' > "$CASE_STATE/serve"
 mkfifo "$CASE_STATE/serve.fifo"

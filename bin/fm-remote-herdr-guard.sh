@@ -56,7 +56,8 @@
 # and ends with the server's own exit status or signal, so KeepAlive decides as
 # it does without the setting. A setting that cannot be read or says anything
 # else, and a host whose perl cannot provide setsid, log one line and start the
-# server the ordinary way. docs/configuration.md owns the setting.
+# server the ordinary way. If fork fails, log one line and exit non-zero so
+# launchd retries. docs/configuration.md owns the setting.
 set -u
 
 SCRIPT_SELF=${BASH_SOURCE[0]}
@@ -121,8 +122,12 @@ DETACHED_SUPERVISOR='
   my $label = $ENV{XPC_SERVICE_NAME};
   sigprocmask(SIG_BLOCK, $held, $before);
   my $server = fork;
+  if (!defined $server) {
+    print "fm-remote-herdr-guard: fork failed; exiting so launchd retries\n";
+    exit 1;
+  }
   if (!$server) {
-    setsid() if defined $server;
+    setsid();
     $ENV{XPC_SERVICE_NAME} = $label if defined $label;
     sigprocmask(SIG_SETMASK, $before);
     exec { $ARGV[0] } @ARGV or POSIX::_exit(127);
