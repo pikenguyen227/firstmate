@@ -4367,6 +4367,7 @@ resurface_after_downtime() {
   # handoff after consuming the predecessor's rows, making any row left for
   # main a recoverable downtime episode.
   if [ "${FM_WATCH_HANDLING_SUCCESSOR:-0}" = 1 ]; then
+    ! fm_recovery_marker_arm_quiet "$WATCHER_DOWNTIME_MARKER" || return 0
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then
       echo "watcher: recovery state could not be consumed safely" >&2
       exit 1
@@ -4376,6 +4377,7 @@ resurface_after_downtime() {
     wake "check: rearm-resurface"
   fi
   if [ "$WATCHER_RECOVERY_PENDING" -ne 1 ]; then
+    ! fm_recovery_marker_arm_quiet "$WATCHER_DOWNTIME_MARKER" || return 0
     if ! fm_recovery_marker_arm_check "$WATCHER_DOWNTIME_MARKER"; then
       echo "watcher: recovery state could not be consumed safely" >&2
       exit 1
@@ -4383,6 +4385,29 @@ resurface_after_downtime() {
     [ "$FM_RECOVERY_MARKER_ACTION" = recover ] || return 0
   fi
   wake "check: rearm-resurface"
+}
+
+# True when an inactive-outcome scan started now would find nothing to do: this
+# home records no task, and the scan's own marker says its cadence is not due.
+# Any other answer, an unusual setting included, runs the scan, which owns both
+# rules (bin/fm-inactive-reconcile.sh).
+inactive_scan_idle() {
+  local secs=${FM_INACTIVE_RECONCILE_SECS:-900} budget=${FM_INACTIVE_RECONCILE_BUDGET_SECS:-10}
+  local marker="$STATE/.inactive-outcome-reconcile" meta m now
+  for meta in "$STATE"/*.meta; do
+    [ -f "$meta" ] && return 1
+  done
+  case "$secs" in ''|*[!0-9]*|0) return 1 ;; esac
+  [ "$secs" -ge 60 ] && [ "$secs" -le 1800 ] || return 1
+  case "$budget" in ''|*[!0-9]*|0) return 1 ;; esac
+  [ "$budget" -le 30 ] || return 1
+  [ -z "${FM_INACTIVE_RECONCILE_NOW:-}" ] || return 1
+  [ -d "$STATE/terminal-outcomes" ] && [ ! -L "$STATE/terminal-outcomes" ] || return 1
+  [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
+  m=$(stat_mtime "$marker") || return 1
+  fm_epoch_seconds_to now
+  [ "$m" -gt "$now" ] && return 0
+  [ "$((now - m))" -lt "$secs" ]
 }
 
 while :; do
@@ -4432,7 +4457,9 @@ while :; do
   # no-ops because the lock pid is not ours, so the survivor's lock is untouched.
   # This makes any duplicate self-resolve within one poll instead of persisting
   # and doubling every wake.
-  if [ "$(cat "$WATCH_LOCK/pid" 2>/dev/null || true)" != "$WATCHER_PID" ]; then
+  lock_pid=
+  { lock_pid=$(<"$WATCH_LOCK/pid"); } 2>/dev/null || true
+  if [ "$lock_pid" != "$WATCHER_PID" ]; then
     exit 0
   fi
 
@@ -4537,7 +4564,9 @@ while :; do
   # This is mechanical and silent unless a durable terminal-outcome obligation
   # was created, so quiet cycles never wake firstmate or consume model tokens.
   inactive_out=
-  if inactive_out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
+  if inactive_scan_idle; then
+    :
+  elif inactive_out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
     "$SCRIPT_DIR/fm-inactive-reconcile.sh" scan 2>/dev/null); then
     if [ -n "$inactive_out" ]; then
       wake "check: inactive-outcome"
@@ -5199,7 +5228,7 @@ EOF
   # what. Time-based via .last-heartbeat mtime; interval doubles per consecutive
   # no-change heartbeat (idle fleet) up to HEARTBEAT_MAX, and resets on any
   # surfaced non-heartbeat wake or actionable heartbeat backstop.
-  streak=$(cat "$STATE/.heartbeat-streak" 2>/dev/null || echo 0)
+  { streak=$(<"$STATE/.heartbeat-streak"); } 2>/dev/null || streak=0
   [ "$streak" -gt 12 ] && streak=12
   hb=$(( HEARTBEAT * (1 << streak) ))
   [ "$hb" -gt "$HEARTBEAT_MAX" ] && hb=$HEARTBEAT_MAX

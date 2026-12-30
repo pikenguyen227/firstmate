@@ -15,6 +15,8 @@ set -u
 
 # shellcheck source=tests/supervision-host-helpers.sh
 . "$(dirname "${BASH_SOURCE[0]}")/supervision-host-helpers.sh"
+# shellcheck source=tests/program-start-helpers.sh
+. "$(dirname "${BASH_SOURCE[0]}")/program-start-helpers.sh"
 
 
 test_latch_trips_after_two_engine_errors_then_probes_and_recovers() {
@@ -670,7 +672,176 @@ test_superseded_host_leaves_the_owner_untouched() {
   pass "host: a host under a superseded auto-arm generation stands down without touching the owner"
 }
 
+# An idle home must stay cheap: every home on a machine runs this loop all day.
+# FM_TEST_IDLE_WINDOW lengthens the counted window to take a measurement.
+IDLE_HOST_STARTS_MAX=2
+IDLE_POLL_STARTS_MAX=25
+
+# True once the host has started no program for two seconds.
+host_starts_settled() {  # <trace-dir>
+  local before
+  before=$(fm_trace_count "$1" fm-supervision-host.sh)
+  sleep 2
+  [ "$(fm_trace_count "$1" fm-supervision-host.sh)" -eq "$before" ]
+}
+
+test_idle_park_starts_few_programs() {
+  local home trace pid recorded host polls total window=${FM_TEST_IDLE_WINDOW:-6} marker
+  home=$(make_home idle-starts attended)
+  rm -f "$home/state/demo.meta"
+  trace="$TMP_ROOT/idle-trace"
+  fm_trace_install "$trace" || fail "fixture: could not install the program trace"
+  FM_POLL=2 BASH_ENV="$trace/bash-env" PATH="$trace/shims:$PATH" start_host "$home"
+  wait_until_deadline 60 grep -qs '^watcher: started ' "$home/host.out" || fail "idle: the first cycle never started"
+  [ "$(fm_trace_count "$trace" fm-supervision-host.sh)" -gt 0 ] || fail "fixture: the trace saw no program the host started"
+  wait_until_deadline 30 host_starts_settled "$trace" \
+    || fail "an idle park keeps starting programs:"$'\n'"$(fm_trace_report "$trace")"
+
+  # Settling must not have cost the identity a later host needs to stop the arm.
+  pid=$(awk -F '\t' '$1 == "arm" { print $2 }' "$home/state/.supervision-host")
+  recorded=$(awk -F '\t' '$1 == "arm" { print $3 }' "$home/state/.supervision-host")
+  [ -n "$recorded" ] && [ "$recorded" = "$(bash -c '. "$1"; . "$2"; _fm_engine_identity "$3"' _ \
+    "$ROOT/bin/fm-wake-lib.sh" "$ROOT/bin/fm-supervision-engine-lib.sh" "$pid")" ] \
+    || fail "the settled record does not hold the arm's own identity: $recorded"
+
+  : > "$trace/log"
+  sleep "$window"
+  cp "$trace/log" "$trace/window"
+  host=$(fm_trace_count "$trace" fm-supervision-host.sh)
+  total=$(fm_trace_count "$trace")
+  # The watcher touches its beacon once per poll.
+  polls=$(awk -F '\t' '$1 == "fm-watch.sh" && $2 == "touch" { n++ } END { print n + 0 }' "$trace/log")
+  [ "$polls" -gt 0 ] || fail "idle: the watcher never polled in the counted window"
+  [ "$host" -le "$IDLE_HOST_STARTS_MAX" ] \
+    || fail "an idle park started $host programs in ${window}s, over $IDLE_HOST_STARTS_MAX:"$'\n'"$(fm_trace_report "$trace")"
+  [ $((total - host)) -le $((IDLE_POLL_STARTS_MAX * (polls + 1))) ] \
+    || fail "an idle watcher started $((total - host)) programs in $polls polls, over $IDLE_POLL_STARTS_MAX each:"$'\n'"$(fm_trace_report "$trace")"
+
+  # The skipped inactive-outcome scan still runs once its own cadence is due.
+  marker="$home/state/.inactive-outcome-reconcile"
+  touch -t 202001010000 "$marker"
+  : > "$home/due"
+  touch -t 202101010000 "$home/due"
+  wait_until_deadline 30 test "$marker" -nt "$home/due" || fail "a due inactive-outcome scan never ran in an idle home"
+  [ -z "${FM_TEST_IDLE_WINDOW:-}" ] || { cp "$trace/window" "$trace/log"; fm_trace_report "$trace"; }
+  pass "host: an idle park started $host programs and its watcher $((total - host)) in $polls polls over ${window}s"
+}
+
+test_idle_scan_uses_scanner_cadence() {
+  local variant home trace marker interval budget polls starts future
+  for variant in budget interval future; do
+    home=$(make_home "idle-scan-$variant" attended)
+    rm -f "$home/state/demo.meta"
+    mkdir -p "$home/state/terminal-outcomes"
+    marker="$home/state/.inactive-outcome-reconcile"
+    : > "$marker"
+    interval=60
+    budget=
+    case "$variant" in
+      budget) budget=10 ;;
+      interval) interval=0060 ;;
+      future)
+        future=$(( $(date +%s) + 3600 ))
+        perl -e 'my $t = shift; utime $t, $t, @ARGV or exit 1' "$future" "$marker" \
+          || fail "fixture: could not date the scan marker in the future"
+        ;;
+    esac
+    trace="$TMP_ROOT/idle-scan-$variant-trace"
+    fm_trace_install "$trace" || fail "fixture: could not install the $variant program trace"
+    mkdir -p "$trace/scan-shims"
+    cat > "$trace/scan-shims/bash" <<SH
+#!/bin/sh
+case "\${1:-}" in
+  */fm-inactive-reconcile.sh) printf 'scan\n' >> "$trace/scan-starts" ;;
+esac
+exec "$trace/shims/bash" "\$@"
+SH
+    chmod +x "$trace/scan-shims/bash"
+    FM_INACTIVE_RECONCILE_SECS="$interval" FM_INACTIVE_RECONCILE_BUDGET_SECS="$budget" \
+      FM_POLL=1 BASH_ENV="$trace/bash-env" PATH="$trace/scan-shims:$trace/shims:$PATH" start_host "$home"
+    wait_until_deadline 60 test -e "$home/state/.last-watcher-beat" \
+      || fail "idle scan $variant: the watcher never completed its first poll"
+    : > "$trace/log"
+    : > "$trace/scan-starts"
+    sleep 4
+    polls=$(awk -F '\t' '$1 == "fm-watch.sh" && $2 == "touch" { n++ } END { print n + 0 }' "$trace/log")
+    starts=$(wc -l < "$trace/scan-starts")
+    [ "$polls" -ge 2 ] || fail "idle scan $variant: the watcher did not poll twice"
+    [ "$starts" -eq 0 ] \
+      || fail "idle scan $variant: the watcher started the current-cadence scan $starts times"
+    touch -t 202001010000 "$marker"
+    wait_until_deadline 30 test -s "$trace/scan-starts" \
+      || fail "idle scan $variant: the launch counter missed a due scan"
+    stop_home_processes "$home"
+  done
+  pass "host: valid budget, decimal interval, and future marker keep idle scans on cadence"
+}
+
+# The wait between maintenance passes ends with the arm, not with the pass.
+test_arm_exit_ends_a_long_wait_at_once() {
+  local home
+  home=$(make_home arm-exit attended)
+  FM_SUPERVISION_HOST_POLL=300 start_host "$home"
+  wait_until_deadline 60 watcher_live "$home" || fail "arm exit: the first cycle never started"
+  # Past the arm's own start, so its close is the only thing left to notice.
+  wait_until_deadline 60 grep -qs '^watcher: started ' "$home"/state/.supervision-host-arm.* \
+    || fail "arm exit: the arm never reported its watcher"
+  kill -TERM "$(cat "$home/state/.watch.lock/pid")"
+  wait_until_deadline 60 host_exited "$home" || fail "the host slept through its arm's exit"
+  pass "host: an arm that exits ends the host's wait at once, whatever the pass length"
+}
+
+# A stop signal must end a parked host, whatever its wait was doing: the arm's
+# retirement outlasts one wait, which is what exposed a spinning Bash 3.2 read.
+test_stop_signal_ends_a_parked_host() {
+  local home pid try
+  for try in 1 2; do
+    home=$(make_home "stop-parked-$try" attended)
+    start_host "$home"
+    wait_until_deadline 60 grep -qs '^watcher: started ' "$home/host.out" || fail "stop: the first cycle never started"
+    pid=$(awk -F '\t' '$1 == "host" { print $2; exit }' "$home/state/.supervision-host")
+    # Hold the arm's exit past the wait in progress when the signal lands.
+    kill -STOP "$(cat "$home/state/.watch.lock/pid")"
+    kill -TERM "$pid"
+    sleep 2
+    kill -CONT "$(cat "$home/state/.watch.lock/pid")"
+    if ! wait_until_deadline 30 host_exited "$home"; then
+      kill -KILL "$pid" 2>/dev/null || true
+      fail "a parked host did not end on TERM"
+    fi
+    [ "$(cat "$home/host.rc")" -eq 143 ] || fail "a parked host ended on TERM with status $(cat "$home/host.rc")"
+  done
+  pass "host: TERM ends a parked host even when its arm takes longer to stop than one wait"
+}
+
+# A wait that cannot pause must block on the arm, never loop at full speed.
+test_wait_without_pipe_or_sleep_does_not_spin() {
+  local home trace before after
+  home=$(make_home no-pause attended)
+  trace="$home/sleeps"
+  : > "$trace"
+  printf '#!/bin/sh\nexit 1\n' > "$home/fakebin/mkfifo"
+  # Only the host's own probe interval fails; the arm and watcher still sleep.
+  printf '#!/bin/sh\n[ "$1" != 0.5 ] || { echo x >> "%s"; exit 1; }\nexec /bin/sleep "$@"\n' "$trace" > "$home/fakebin/sleep"
+  chmod +x "$home/fakebin/mkfifo" "$home/fakebin/sleep"
+  start_host "$home"
+  wait_until_deadline 60 test -s "$trace" || fail "no-pause: the host never reached its probe"
+  wait_until_deadline 60 watcher_live "$home" || fail "no-pause: the first cycle never started"
+  before=$(wc -l < "$trace")
+  sleep 2
+  after=$(wc -l < "$trace")
+  [ "$after" -eq "$before" ] || fail "a host whose sleep fails looped $((after - before)) times in 2s"
+  kill -TERM "$(cat "$home/state/.watch.lock/pid")"
+  wait_until_deadline 30 host_exited "$home" || fail "a host whose sleep fails missed its arm's exit"
+  pass "host: with neither a close pipe nor a working sleep the wait blocks on the arm and still sees it exit"
+}
+
 fm_test_run \
+  test_idle_park_starts_few_programs \
+  test_idle_scan_uses_scanner_cadence \
+  test_arm_exit_ends_a_long_wait_at_once \
+  test_stop_signal_ends_a_parked_host \
+  test_wait_without_pipe_or_sleep_does_not_spin \
   test_latch_trips_after_two_engine_errors_then_probes_and_recovers \
   test_latch_keeps_attended_closes_on_main_and_skips_unopted_homes \
   test_attended_latch_keeps_closes_on_main_and_records_recovery_off_main \

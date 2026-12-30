@@ -918,10 +918,13 @@ deadline=$(( $(date +%s) + CONFIRM_TIMEOUT + 1 ))
 # startup deadline, because an observing child holds nothing a TERM could strand.
 confirm_deadline=$deadline
 observe_extended=0
+# Descriptor 7 is the supervision host's close pipe when it started this arm
+# (open_close_pipe in bin/fm-supervision-host.sh). It must end with this arm, so
+# the watcher and whatever the watcher detaches never hold it.
 if [ -n "${FM_WATCH_PREDECESSOR_ARM_PID:-}" ]; then
-  FM_WATCH_HANDLING_SUCCESSOR=1 "$WATCH" >"$child_out" &
+  FM_WATCH_HANDLING_SUCCESSOR=1 "$WATCH" >"$child_out" 7>&- &
 else
-  "$WATCH" >"$child_out" &
+  "$WATCH" >"$child_out" 7>&- &
 fi
 child=$!
 cycle_begin "$child" started "$(fm_pid_identity "$child" 2>/dev/null || true)"

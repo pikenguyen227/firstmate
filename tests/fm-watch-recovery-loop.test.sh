@@ -305,6 +305,41 @@ test_handling_successor_resurfaces_a_row_appended_during_startup() {
   pass "a handling successor resurfaces a row appended during startup"
 }
 
+# The poll's lock-free shortcut may only skip an arm check that would neither
+# recover nor change anything.
+test_quiet_check_skips_only_an_arm_check_with_nothing_to_do() {
+  local dir state marker queued line before out quiet action
+  dir=$(make_case arm-quiet)
+  state="$dir/state"
+  marker="$state/.watcher-down"
+  for queued in 0 1; do
+    for line in absent pending:handling:g1 pending:downtime:g1 announced:handling:g1 announced:downtime:g1 \
+      acked:handling:g1 acked:downtime:g1 malformed; do
+      rm -rf "$state"/.watcher-down* "$state/.wake-queue"
+      [ "$queued" -eq 0 ] || printf 'row\n' > "$state/.wake-queue"
+      [ "$line" = absent ] || printf '%s\n' "$line" > "$marker"
+      before=$(cat "$marker" 2>/dev/null || true)
+      out=$(FM_STATE_OVERRIDE="$state" bash -c '
+        . "$1"
+        quiet=no
+        ! fm_recovery_marker_arm_quiet "$2" || quiet=yes
+        fm_recovery_marker_arm_check "$2" || exit 1
+        printf "%s %s\n" "$quiet" "$FM_RECOVERY_MARKER_ACTION"' _ "$ROOT/bin/fm-wake-lib.sh" "$marker") \
+        || fail "the arm check failed for marker=$line queued=$queued"
+      quiet=${out% *} action=${out#* }
+      case "$quiet:$action" in
+        yes:none|yes:wait)
+          [ "$(cat "$marker" 2>/dev/null || true)" = "$before" ] \
+            || fail "a skipped arm check would have rewritten marker=$line queued=$queued" ;;
+        no:recover) ;;
+        *) fail "marker=$line queued=$queued: quiet=$quiet but the arm check answers $action" ;;
+      esac
+    done
+  done
+  pass "the poll's quiet check skips exactly the arm checks that have nothing to do"
+}
+
+test_quiet_check_skips_only_an_arm_check_with_nothing_to_do
 test_handling_successor_does_not_go_blind
 test_handling_successor_resurfaces_a_row_appended_during_startup
 test_unacknowledged_recovery_is_announced_once_per_generation
