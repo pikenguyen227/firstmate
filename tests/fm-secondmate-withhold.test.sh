@@ -259,6 +259,22 @@ assert_rejected() {  # <what> <expected message part>
   done
 }
 
+test_unreadable_withhold_file_stops_before_sending() {
+  local file out rc
+  [ "$(id -u)" -ne 0 ] || return 0
+  new_home unreadable-withhold
+  withhold "$KEY"
+  file="$HOME_DIR/config/secondmate-withhold/mate"
+  chmod 000 "$file"
+  rc=0
+  out=$(run_path push) || rc=$?
+  chmod 600 "$file"
+  assert_equals 1 "$rc" "an unreadable withhold setting did not stop the push: $out"
+  assert_contains "$out" "cannot read $file" "the refusal did not identify the unreadable setting"
+  assert_equals '' "$(record)" "an unreadable withhold setting allowed a remote call"
+  pass "an unreadable withhold setting stops before any remote call"
+}
+
 test_a_wrong_file_stops_the_push_before_the_first_send() {
   local dir file out
   new_home wrong
@@ -335,6 +351,7 @@ test_no_path_sends_a_withheld_item
 test_one_item_withheld_leaves_the_other
 test_retry_after_a_failure_still_withholds
 test_withheld_sources_are_not_read
+test_unreadable_withhold_file_stops_before_sending
 test_a_wrong_file_stops_the_push_before_the_first_send
 test_a_local_mate_is_told_the_file_is_not_in_force || exit 1
 echo "# all fm-secondmate-withhold tests passed"

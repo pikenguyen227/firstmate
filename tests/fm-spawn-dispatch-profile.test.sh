@@ -2613,10 +2613,7 @@ SH
     status=$?
     chmod 700 "$HOME_DIR/config" || fail "could not restore source search permission"
     expect_code 1 "$status" "$route inheritance must refuse an inaccessible source: $out"
-    case "$route" in
-      local) assert_contains "$out" launch-env-allowlist "local inspection error must identify the allowlist" ;;
-      remote) assert_contains "$out" secondmate-withhold "remote inspection error must identify the first unreadable source" ;;
-    esac
+    assert_contains "$out" launch-env-allowlist "$route inspection error must identify the allowlist"
     [ "$(cat "$dest/config/launch-env-allowlist")" = FM_TEST_ALLOWED ] \
       || fail "$route inheritance removed or changed the allowlist after an inspection error"
 

@@ -78,7 +78,12 @@ case "$GENERATION" in ''|*[!0-9]*) die "generation must be a positive integer" ;
 [ "${#GENERATION}" -le 18 ] && [ "$GENERATION" -ge 1 ] || die "generation is outside the supported range"
 REMOTE=$(secondmate_registry_field "$DATA/secondmates.md" "$ID" remote 2>/dev/null || true)
 [ "$REMOTE" = 1 ] || die "secondmate $ID is not a remote route"
-WITHHELD=$(fm_secondmate_withheld_items "$CONFIG" "$ID") || exit 1
+withheld_rc=0
+WITHHELD=$(fm_secondmate_withheld_items "$CONFIG" "$ID" 2>&1) || withheld_rc=$?
+if [ "$withheld_rc" -ne 0 ]; then
+  withheld_error=$WITHHELD
+  WITHHELD=
+fi
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/fm-remote-inherit-push.XXXXXX") || die "cannot create inheritance staging directory"
 trap 'rm -rf -- "$TMP"' EXIT
 trap 'exit 143' TERM
@@ -164,6 +169,10 @@ while IFS= read -r rel; do
 done <<EOF
 $ITEMS
 EOF
+if [ "$withheld_rc" -ne 0 ]; then
+  printf '%s\n' "$withheld_error" >&2
+  exit 1
+fi
 [ -z "$withheld_names" ] || printf 'withheld: %s (config/secondmate-withhold/%s)\n' "$withheld_names" "$ID"
 [ "$N" -gt 0 ] || exit 0
 
