@@ -1,0 +1,24 @@
+docs/remote-secondmates.md
+  s_6ba8f38a269a2d::t_3f7cef4d6e83da 312-313
+tests/fm-remote-herdr-guard.test.sh
+  s_6ba8f38a269a2d::t_3f7cef4d6e83da 425-426,436,509-525,527-532
+  s_6ba8f38a269a2d::t_12cb65a2218129 526
+bin/fm-remote-herdr-guard.sh
+  s_6ba8f38a269a2d::t_3f7cef4d6e83da 59-60,125-128,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "92c7e14accf21dacbb3eeddc905126ca8849005f",
+  "prompts": {},
+  "sessions": {
+    "s_6ba8f38a269a2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c791-f81e-7712-b884-8e40b012ae22",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
