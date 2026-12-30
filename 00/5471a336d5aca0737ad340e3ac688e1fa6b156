@@ -1,0 +1,23 @@
+docs/verification/runtime-backends.md
+  s_5456632cafea3a::t_aa254803a17a81 1553
+bin/fm-remote-herdr-guard.sh
+  s_5456632cafea3a::t_5cb0f66809052a 17-20,25
+  s_5456632cafea3a::t_b1ff7c2d553c10 46-47
+  s_5456632cafea3a::t_aa254803a17a81 14,32-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "005471a336d5aca0737ad340e3ac688e1fa6b156",
+  "prompts": {},
+  "sessions": {
+    "s_5456632cafea3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c79e-15d0-7040-a261-879f1bb8b90f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
