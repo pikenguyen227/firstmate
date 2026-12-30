@@ -1,0 +1,28 @@
+docs/configuration.md
+  s_a4d5989eacfb38::t_333119000a6f8e 1502-1503
+  s_a4d5989eacfb38::t_f93ec0bc90f6ca 1374,1513-1514,1516
+docs/remote-secondmates.md
+  s_a4d5989eacfb38::t_f93ec0bc90f6ca 349-350
+tests/fm-secondmate-withhold.test.sh
+  s_a4d5989eacfb38::t_10f09754618b6b 2
+  s_a4d5989eacfb38::t_cf87faaee6ac4f 3-4
+bin/fm-config-inherit-lib.sh
+  s_a4d5989eacfb38::t_f93ec0bc90f6ca 39
+  s_a4d5989eacfb38::t_333119000a6f8e 148-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2dfb4a6526081dcbab584e005139258653aadf72",
+  "prompts": {},
+  "sessions": {
+    "s_a4d5989eacfb38": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c76f-324e-75b1-94be-3683e32e6da5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Pike Nguyen <pikenguyen227@gmail.com>"
+    }
+  }
+}
