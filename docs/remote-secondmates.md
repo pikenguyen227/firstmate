@@ -354,7 +354,8 @@ A file at `~/.local/bin/fm-remote-entrypoint.sh` that is not Firstmate's own sym
 ## Provision a route
 
 1. Create and fill the normal secondmate charter first.
-2. Then run:
+2. If the host must not receive private inherited items, set [per-mate withholding](configuration.md#withhold-private-items-from-a-remote-mate-configsecondmate-withhold) before provisioning.
+3. Then run:
 
 ```sh
 bin/fm-remote-home-seed.sh <id> <ssh-alias> <remote-root> <remote-home> {<project>[=<origin-url>]...|--no-projects}

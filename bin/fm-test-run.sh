@@ -358,6 +358,7 @@ family_for_basename() {
     fm-secondmate-restart.test.sh|fm-fresh-start.test.sh|\
     fm-remote-secondmate-relaunch.test.sh|\
     fm-secondmate-safety.test.sh|fm-secondmate-sync.test.sh|\
+    fm-secondmate-withhold.test.sh|\
     fm-startup-memory-budget.test.sh|fm-stow-cascade.test.sh|\
     fm-send-secondmate-marker.test.sh|fm-shared-captain-inheritance.test.sh)
       printf '%s\n' secondmate

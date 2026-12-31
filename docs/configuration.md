@@ -12,7 +12,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), and [Calm preference](#calm-preference-configcalm) |
-| Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
+| Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) and [withholding private items from a remote mate](#withhold-private-items-from-a-remote-mate-configsecondmate-withhold) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
 | Disk reclaimed from a finished task's pool slot | [Pool slot reclaim](#pool-slot-reclaim-configreclaim-pool-slots) |
@@ -1379,7 +1379,7 @@ Each `/stow` pass, and the persist step before a persist-gated second-mate resta
 ## External memory tiers (Memory layering section)
 
 A home may declare memory stores outside firstmate, such as MCP-served knowledge stores, as authoritative for named classes of knowledge.
-The declaration lives in a `Memory layering` heading inside `data/captain.md`, or inside the primary home's `data/captain-shared.md` when every secondmate home should inherit it; a local `data/captain.md` declaration wins for that home when both exist.
+The declaration lives in a `Memory layering` heading inside `data/captain.md`, or inside the primary home's `data/captain-shared.md` when it is shared across secondmate domains; a local `data/captain.md` declaration wins for that home when both exist.
 No declaration means firstmate's local files under `data/` are the only memory owners, which is the default.
 
 Each declared tier states, in plain prose or a table:
@@ -1504,6 +1504,24 @@ A remote route adds `host:` and `root:` before the existing fields and places th
 
 Use `fm-home-seed.sh validate` to check the complete operational registry contract documented by the command itself.
 The main first mate routes by reading those scopes with judgment; the project list is provisioning data, not exclusive ownership.
+
+### Withhold private items from a remote mate (config/secondmate-withhold)
+
+Create `config/secondmate-withhold/<id>` in the primary home to prevent future transfers of selected private inherited items to one remote secondmate's host.
+Set it before provisioning that host because the seed already transfers the key.
+Without the file, that mate inherits everything as usual.
+
+```text
+# one item per line; these two are the only accepted names
+data/captain-shared.md
+TYPESAFE_API_KEY
+```
+
+- Blank lines and lines starting with `#` are ignored.
+- The setting covers every remote inheritance push to that mate, and the push output names what it left out on one `withheld:` line.
+- An unknown item, a file that names no item, or a file that is unreadable, a symlink, or not an ordinary file stops the push before anything is sent; an unknown item reports the file and line number.
+- It covers remote secondmates only: a local secondmate still inherits both items, and Firstmate says the file is not in force.
+- The file stays in the primary home; withholding does not remove copies already on the remote host, which must be removed there separately.
 
 ### Provision a local home
 
